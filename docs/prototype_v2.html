@@ -1,0 +1,2076 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>mypost v2.0 交互原型（对齐全套实机截图）</title>
+  <style>
+    :root {
+      --bg-primary: #ffffff;
+      --bg-card: #ffffff;
+      --bg-secondary: #f3ead8;
+      --bg-sidebar: #faf5ea;
+      --bg-rail: #faf5ea;
+      --bg-header: #f4eddf;
+      --bg-hover: rgba(156, 124, 74, 0.14);
+      --bg-deep: #eae0cb;
+      --bg-input: #ffffff;
+      --border-color: rgba(147, 117, 63, 0.16);
+      --border-light: rgba(147, 117, 63, 0.32);
+      --text-primary: #2c2214;
+      --text-secondary: #6b5d48;
+      --text-muted: #9c9080;
+      --accent: #8a6b3b;
+      --accent-hover: #715830;
+      --accent-soft: rgba(156, 124, 74, 0.08);
+      --accent-border: rgba(138, 107, 59, 0.5);
+      --status-success: #0e9b77;
+      --status-success-bg: rgba(12, 187, 82, 0.1);
+      --status-warning: #c97a00;
+      --status-warning-bg: rgba(255, 180, 0, 0.1);
+      --status-info: #097bed;
+      --status-info-bg: rgba(9, 123, 237, 0.12);
+      --status-error: #ff583e;
+      --status-error-bg: rgba(249, 40, 20, 0.1);
+      --status-purple: #835cff;
+      --status-teal: #0f8b8d;
+      --shadow-popover: 0 10px 28px rgba(44, 34, 20, 0.14);
+      --radius: 4px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: "JetBrains Mono", "Fira Code", Consolas, monospace;
+      --ui-scale: 1;
+    }
+
+    html[data-theme="dark"] {
+      --bg-primary: #1d1913;
+      --bg-card: #1d1913;
+      --bg-secondary: #241f17;
+      --bg-sidebar: #17140f;
+      --bg-rail: #17140f;
+      --bg-header: #14110d;
+      --bg-hover: rgba(196, 164, 115, 0.14);
+      --bg-deep: #2a241a;
+      --bg-input: #17140f;
+      --border-color: rgba(196, 164, 115, 0.14);
+      --border-light: rgba(196, 164, 115, 0.28);
+      --text-primary: #f1e9d8;
+      --text-secondary: #b9ae9a;
+      --text-muted: #7d7568;
+      --accent: #e4c990;
+      --accent-hover: #bba576;
+      --accent-soft: rgba(196, 164, 115, 0.1);
+      --accent-border: rgba(228, 201, 144, 0.5);
+      --status-success: #26cea4;
+      --status-warning: #ffb400;
+      --status-info: #4da3ff;
+      --status-info-bg: rgba(77, 163, 255, 0.14);
+      --status-error: #ff583e;
+      --status-purple: #9d82ff;
+      --status-teal: #49d2d4;
+      --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%; width: 100%; overflow: hidden;
+      font-family: var(--font-sans); background: var(--bg-primary);
+      color: var(--text-primary); font-size: calc(12px * var(--ui-scale)); user-select: none;
+    }
+    button, input, select, textarea { font-family: inherit; color: inherit; outline: none; }
+    button { cursor: pointer; background: none; border: none; }
+    .mono { font-family: var(--font-mono); }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: var(--bg-deep); border-radius: 3px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+
+    .app-shell { display: flex; flex-direction: column; height: 100vh; width: 100vw; border: 1px solid var(--border-color); background: var(--bg-primary); }
+
+    /* TitleBar 44px */
+    .titlebar { height: 44px; background: var(--bg-header); border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; padding: 0 12px; flex-shrink: 0; z-index: 40; }
+    .titlebar-left, .titlebar-center, .titlebar-right { display: flex; align-items: center; gap: 8px; }
+    .brand { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 14px; }
+    .brand-icon { width: 22px; height: 22px; border-radius: 5px; background: var(--accent); color: var(--bg-primary); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; }
+    .tb-btn { height: 28px; padding: 0 10px; border-radius: var(--radius); border: 1px solid var(--border-color); background: var(--bg-card); font-size: 12px; display: inline-flex; align-items: center; gap: 5px; transition: all 0.15s; }
+    .tb-btn:hover { background: var(--bg-hover); border-color: var(--border-light); }
+    .tb-btn-soft { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 600; }
+    .tb-btn-ghost { border-color: transparent; background: transparent; color: var(--text-secondary); padding: 0 7px; }
+    .tb-btn-ghost:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .win-controls { display: flex; align-items: center; margin-left: 4px; }
+    .win-btn { width: 32px; height: 28px; border-radius: var(--radius); display: inline-flex; align-items: center; justify-content: center; color: var(--text-secondary); }
+    .win-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .win-btn.close:hover { background: var(--status-error); color: #fff; }
+
+    .main-body { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+
+    /* Activity Bar 48px */
+    .activity-bar { width: 48px; background: var(--bg-rail); border-right: 1px solid var(--border-color); display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 10px 0; flex-shrink: 0; }
+    .rail-group { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
+    .rail-item { width: 38px; padding: 7px 2px; border-radius: 6px; display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--text-secondary); position: relative; }
+    .rail-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .rail-item.active { background: var(--bg-secondary); color: var(--accent); font-weight: 600; }
+    .rail-item.active::before { content: ""; position: absolute; left: -5px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
+    .rail-label { font-size: 10px; line-height: 1; }
+
+    /* Sidebar 258px */
+    .sidebar { width: 258px; background: var(--bg-sidebar); border-right: 1px solid var(--border-color); display: flex; flex-direction: column; flex-shrink: 0; transition: width 0.2s ease, opacity 0.2s ease; overflow: visible; position: relative; }
+    .sidebar.collapsed { width: 0; border-right: none; opacity: 0; pointer-events: none; overflow: hidden; }
+    .sidebar-search-row { padding: 10px 10px 8px; display: flex; align-items: center; gap: 6px; }
+    .search-box { flex: 1; height: 30px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius); display: flex; align-items: center; padding: 0 8px; gap: 6px; }
+    .search-box:focus-within { border-color: var(--accent); }
+    .search-box input { border: none; background: transparent; width: 100%; font-size: 12px; }
+    .search-box input::placeholder { color: var(--text-muted); }
+
+    .plus-primary-btn { width: 30px; height: 30px; border-radius: var(--radius); background: var(--accent); color: var(--bg-primary); display: inline-flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700; flex-shrink: 0; }
+    .plus-primary-btn:hover { background: var(--accent-hover); }
+
+    /* Screenshot 5: Grid Popover for "+" button */
+    .grid-create-popover {
+      position: absolute; top: 44px; left: 10px; width: 356px;
+      background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px;
+      box-shadow: var(--shadow-popover); padding: 12px; z-index: 120;
+    }
+    .grid-pop-title { font-size: 11px; color: var(--text-muted); font-weight: 600; margin-bottom: 8px; }
+    .grid-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+    .grid-card-btn {
+      height: 38px; padding: 0 10px; border: 1px solid var(--border-color); border-radius: 6px;
+      background: var(--bg-card); display: flex; align-items: center; gap: 8px; font-weight: 500;
+      transition: all 0.12s; text-align: left;
+    }
+    .grid-card-btn:hover { background: var(--bg-sidebar); border-color: var(--accent-border); }
+    .grid-card-btn.full { grid-column: 1 / -1; }
+    .proto-ico { width: 20px; height: 20px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; color: #fff; flex-shrink: 0; }
+
+    .tree-header { height: 32px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border-color); font-weight: 600; }
+    .tree-header-actions { display: flex; align-items: center; gap: 2px; }
+    .icon-btn-sm { width: 24px; height: 24px; border-radius: var(--radius); display: inline-flex; align-items: center; justify-content: center; color: var(--text-secondary); }
+    .icon-btn-sm:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+    .tree-list { flex: 1; overflow-y: auto; padding: 6px; }
+    .tree-new-cta { width: 100%; height: 32px; margin: 2px 0 8px; border: 1px solid var(--border-color); border-radius: var(--radius); background: var(--bg-card); display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 500; }
+    .tree-new-cta:hover { background: var(--bg-hover); border-color: var(--accent-border); }
+
+    .tree-item { height: 30px; padding: 0 8px; border-radius: var(--radius); display: flex; align-items: center; gap: 7px; cursor: pointer; margin-bottom: 2px; }
+    .tree-item:hover { background: var(--bg-hover); }
+    .tree-item.active { background: var(--bg-secondary); color: var(--accent); font-weight: 600; }
+    .tree-item.folder-selected { background: var(--accent); color: var(--bg-primary); font-weight: 600; }
+    .tree-item.folder-selected span { color: var(--bg-primary) !important; }
+    .tree-item-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .m-badge { font-family: var(--font-mono); font-size: 10px; font-weight: 700; min-width: 34px; flex-shrink: 0; }
+    .m-GET { color: var(--status-success); }
+    .m-POST { color: var(--status-warning); }
+    .m-PUT { color: var(--status-info); }
+    .m-DELETE { color: var(--status-error); }
+    .m-PATCH { color: var(--status-purple); }
+    .m-SSE { color: var(--status-info); }
+    .m-WS { color: var(--status-teal); }
+
+    /* Workspace */
+    .workspace { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--bg-primary); }
+    .tab-bar { height: 36px; background: var(--bg-sidebar); border-bottom: 1px solid var(--border-color); display: flex; align-items: flex-end; justify-content: space-between; padding: 0 10px 0 6px; flex-shrink: 0; }
+    .tabs-scroll { display: flex; align-items: center; gap: 2px; overflow-x: auto; flex: 1; min-width: 0; padding-top: 4px; }
+    .tab-item { height: 31px; max-width: 190px; padding: 0 10px; border-radius: 5px 5px 0 0; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text-secondary); border: 1px solid transparent; border-bottom: none; flex-shrink: 0; }
+    .tab-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .tab-item.active { background: var(--bg-primary); color: var(--text-primary); border-color: var(--border-color); font-weight: 600; position: relative; }
+    .tab-item.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--bg-primary); }
+    .tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 110px; }
+    .dirty-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--status-error); flex-shrink: 0; }
+    .tab-close { width: 16px; height: 16px; border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 11px; }
+    .tab-close:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+    .tab-bar-right { display: flex; align-items: center; gap: 6px; padding-bottom: 4px; flex-shrink: 0; margin-left: 8px; }
+    .env-pill { height: 26px; padding: 0 9px; border-radius: var(--radius); border: 1px solid var(--border-color); background: var(--bg-card); display: inline-flex; align-items: center; gap: 6px; }
+    .env-pill:hover { background: var(--bg-hover); }
+    .env-badge { width: 16px; height: 16px; border-radius: 3px; background: var(--status-info-bg); color: var(--status-info); display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; }
+
+    /* API Header Row (No Status Dropdown) */
+    .api-header-row { height: 42px; padding: 0 14px; border-bottom: 1px solid var(--border-color); background: var(--bg-card); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; }
+    .api-name-group { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+    .api-name-input { border: 1px solid transparent; background: transparent; font-size: 14px; font-weight: 600; padding: 4px 8px; border-radius: var(--radius); min-width: 180px; max-width: 360px; width: 100%; }
+    .api-name-input:hover { background: var(--bg-sidebar); }
+    .api-name-input:focus { background: var(--bg-input); border-color: var(--accent); }
+    .folder-chip { height: 24px; padding: 0 8px; border-radius: var(--radius); border: 1px solid var(--border-color); background: var(--bg-sidebar); color: var(--text-secondary); display: inline-flex; align-items: center; gap: 5px; font-size: 11px; }
+    .folder-chip:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .api-header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .action-chip { height: 28px; padding: 0 10px; border-radius: var(--radius); border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-secondary); display: inline-flex; align-items: center; gap: 5px; }
+    .action-chip:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .action-chip.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+    /* URL Bar 40px */
+    .url-bar-row { padding: 10px 14px; background: var(--bg-card); border-bottom: 1px solid var(--border-color); display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .url-compound { flex: 1; height: 40px; border: 1px solid var(--border-light); border-radius: var(--radius); background: var(--bg-input); display: flex; align-items: center; }
+    .url-compound:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+    .method-select { height: 100%; border: none; background: transparent; padding: 0 10px; font-family: var(--font-mono); font-weight: 700; font-size: 13px; border-right: 1px solid var(--border-color); cursor: pointer; }
+    .pre-url-tag { padding: 0 4px 0 10px; color: var(--text-muted); font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
+    .url-input { flex: 1; height: 100%; border: none; background: transparent; padding: 0 10px; font-family: var(--font-mono); font-size: 13px; min-width: 0; }
+    .url-input::placeholder { color: var(--text-muted); font-family: var(--font-sans); font-size: 12px; }
+    .protocol-select { height: 100%; border: none; border-left: 1px solid var(--border-color); background: var(--bg-sidebar); padding: 0 10px; font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--text-secondary); border-radius: 0 3px 3px 0; cursor: pointer; }
+
+    .split-btn-group { display: inline-flex; height: 40px; border-radius: var(--radius); position: relative; flex-shrink: 0; }
+    .send-main { min-width: 74px; padding: 0 14px; height: 100%; background: var(--accent); color: var(--bg-primary); font-weight: 600; font-size: 13px; border-radius: var(--radius) 0 0 var(--radius); display: inline-flex; align-items: center; justify-content: center; }
+    .send-main:hover { background: var(--accent-hover); }
+    .send-main.cancel { background: var(--status-error); color: #fff; }
+    .send-main.solo { border-radius: var(--radius); }
+    .send-arrow { width: 26px; height: 100%; background: var(--accent); color: var(--bg-primary); border-left: 1px solid rgba(255,255,255,0.22); border-radius: 0 var(--radius) var(--radius) 0; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; }
+    .send-arrow:hover { background: var(--accent-hover); }
+    .save-main { padding: 0 14px; height: 100%; border: 1px solid var(--border-light); border-right: none; background: var(--bg-card); font-weight: 600; font-size: 13px; border-radius: var(--radius) 0 0 var(--radius); display: inline-flex; align-items: center; gap: 6px; }
+    .save-main:hover { background: var(--bg-hover); }
+    .save-arrow { width: 26px; height: 100%; border: 1px solid var(--border-light); background: var(--bg-card); color: var(--text-secondary); border-radius: 0 var(--radius) var(--radius) 0; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; }
+    .save-arrow:hover { background: var(--bg-hover); }
+    .split-btn-group.dirty .save-main, .split-btn-group.dirty .save-arrow { border-color: var(--accent); color: var(--accent); }
+
+    /* Split Workspace */
+    .split-container { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+    .pane-top { height: 47%; min-height: 130px; display: flex; flex-direction: column; overflow: hidden; }
+    .resizer-h { height: 5px; background: var(--bg-sidebar); border-top: 1px solid var(--border-color); border-bottom: 1px solid var(--border-color); cursor: row-resize; flex-shrink: 0; }
+    .resizer-h:hover { background: var(--bg-hover); }
+    .pane-bottom { flex: 1; min-height: 140px; display: flex; flex-direction: column; overflow: hidden; background: var(--bg-primary); }
+
+    .sub-tabs { height: 36px; padding: 0 14px; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; background: var(--bg-card); flex-shrink: 0; }
+    .sub-tab-list { display: flex; align-items: center; gap: 18px; height: 100%; overflow-x: auto; }
+    .sub-tab { height: 100%; display: inline-flex; align-items: center; gap: 5px; color: var(--text-secondary); font-weight: 500; border-bottom: 2px solid transparent; white-space: nowrap; }
+    .sub-tab:hover { color: var(--text-primary); }
+    .sub-tab.active { color: var(--accent); font-weight: 600; border-bottom-color: var(--accent); }
+    .count-green { color: var(--status-success); font-size: 11px; font-weight: 700; }
+    .dot-green { width: 6px; height: 6px; border-radius: 50%; background: var(--status-success); display: inline-block; }
+
+    .pane-body { flex: 1; overflow-y: auto; padding: 10px 14px; }
+
+    /* Screenshot 4: Public Params with Global/Folder Source Pill */
+    .public-collapse { margin-bottom: 10px; }
+    .public-toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-weight: 500; margin-bottom: 6px; }
+    .public-table { border: 1px solid var(--border-color); border-radius: var(--radius); overflow: hidden; background: var(--bg-card); }
+    .public-row {
+      display: grid; grid-template-columns: 34px 190px 90px 1fr 68px;
+      align-items: center; min-height: 32px; border-bottom: 1px solid var(--border-color); padding: 0 8px; gap: 8px;
+    }
+    .public-row:last-child { border-bottom: none; }
+    .source-pill {
+      padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; text-align: center;
+      background: var(--status-info-bg); color: var(--status-info); justify-self: end;
+    }
+    .source-pill.folder { background: var(--accent-soft); color: var(--accent); }
+
+    .table-toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; color: var(--text-secondary); }
+    .table-tools-right { display: flex; align-items: center; gap: 8px; position: relative; }
+
+    .kv-table { width: 100%; border-collapse: collapse; border: 1px solid var(--border-color); border-radius: var(--radius); overflow: hidden; }
+    .kv-table th { background: var(--bg-secondary); text-align: left; padding: 6px 10px; font-weight: 600; color: var(--text-secondary); border-bottom: 1px solid var(--border-color); border-right: 1px solid var(--border-color); }
+    .kv-table th:last-child { border-right: none; }
+    .kv-table td { border-bottom: 1px solid var(--border-color); border-right: 1px solid var(--border-color); padding: 4px 8px; background: var(--bg-card); }
+    .kv-table tr:last-child td { border-bottom: none; }
+    .kv-table td:last-child { border-right: none; }
+    .kv-input { width: 100%; border: none; background: transparent; height: 24px; font-size: 12px; }
+    .kv-input::placeholder { color: var(--text-muted); }
+
+    .body-modes { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border-color); flex-wrap: wrap; }
+    .radio-chip { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: var(--text-secondary); }
+    .radio-chip.active { color: var(--accent); font-weight: 600; }
+
+    .code-area { width: 100%; min-height: 125px; border: 1px solid var(--border-color); border-radius: var(--radius); background: var(--bg-sidebar); padding: 10px 12px; font-family: var(--font-mono); font-size: 12px; line-height: 1.55; resize: vertical; }
+    .empty-state { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--text-muted); padding: 18px 0; }
+
+    /* Line-numbered JSON viewer (Screenshot 4) */
+    .code-viewer-box { border: 1px solid var(--border-color); border-radius: var(--radius); background: var(--bg-card); font-family: var(--font-mono); font-size: 12px; line-height: 1.65; overflow: auto; }
+    .code-line { display: flex; padding: 0 10px; }
+    .code-line:hover { background: var(--accent-soft); }
+    .ln { width: 32px; color: var(--text-muted); text-align: right; padding-right: 12px; user-select: none; flex-shrink: 0; }
+
+    .status-metrics { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
+    .metric-200-pill { padding: 2px 8px; border-radius: 4px; background: var(--status-success-bg); color: var(--status-success); font-weight: 700; font-family: var(--font-mono); }
+    .metric-proto { padding: 2px 7px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-family: var(--font-mono); font-size: 11px; }
+
+    /* Screenshot 6: SSE Left-Right Split Response */
+    .sse-split { flex: 1; display: flex; min-height: 0; position: relative; }
+    .sse-left { width: 52%; border-right: 1px solid var(--border-color); overflow-y: auto; padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; }
+    .sse-left.collapsed { width: 0; padding: 0; overflow: hidden; border-right: none; }
+    .sse-divider-btn {
+      position: absolute; top: 50%; left: 52%; transform: translate(-50%, -50%);
+      width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border-light);
+      background: var(--bg-card); box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+      display: flex; align-items: center; justify-content: center; font-size: 11px; z-index: 5;
+    }
+    .sse-divider-btn.collapsed { left: 12px; }
+    .sse-right { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 8px 14px; overflow: hidden; }
+    .sse-banner { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; border-radius: var(--radius); background: var(--bg-sidebar); border: 1px solid var(--border-color); margin-bottom: 4px; }
+    .sse-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--radius); cursor: pointer; font-family: var(--font-mono); font-size: 11px; }
+    .sse-row:hover { background: var(--bg-hover); }
+    .sse-row.active { background: var(--bg-secondary); }
+    .sse-tag { padding: 1px 6px; border-radius: 3px; background: var(--status-success-bg); color: var(--status-success); font-weight: 600; flex-shrink: 0; }
+    .sse-preview-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
+    .seg-tabs { display: inline-flex; background: var(--bg-sidebar); padding: 2px; border-radius: var(--radius); border: 1px solid var(--border-color); }
+    .seg-btn { padding: 3px 10px; border-radius: 3px; font-size: 12px; color: var(--text-secondary); }
+    .seg-btn.active { background: var(--bg-card); color: var(--text-primary); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
+
+    /* Code Drawer */
+    .workbench-row { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+    .workbench-main { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+    .code-drawer { width: 340px; border-left: 1px solid var(--border-color); background: var(--bg-sidebar); display: flex; flex-direction: column; flex-shrink: 0; }
+    .code-drawer.hidden { display: none; }
+
+    /* Docs & Share Page */
+    .docs-page { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--bg-primary); }
+    .docs-top { padding: 16px 24px 12px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; }
+    .docs-tabs { padding: 0 24px; border-bottom: 1px solid var(--border-color); display: flex; gap: 18px; height: 38px; align-items: center; }
+    .docs-body { flex: 1; overflow-y: auto; padding: 16px 24px; }
+    .share-row { border: 1px solid var(--border-color); border-radius: 6px; padding: 12px 14px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--bg-card); }
+    .share-row:hover { background: var(--bg-sidebar); }
+
+    /* Modals & Unified Env/Global Modal (Screenshots 1,2,3) */
+    .dropdown-menu { position: absolute; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 6px; box-shadow: var(--shadow-popover); padding: 4px; z-index: 100; min-width: 175px; }
+    .dropdown-item { width: 100%; padding: 7px 10px; border-radius: var(--radius); display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+    .dropdown-item:hover { background: var(--bg-hover); }
+
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(58, 46, 28, 0.48); display: flex; align-items: center; justify-content: center; z-index: 200; }
+    .modal-backdrop.hidden { display: none; }
+    .modal-box { width: 500px; max-width: 94vw; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: var(--shadow-popover); overflow: hidden; }
+    .modal-box.env-unified { width: 880px; height: 540px; display: flex; flex-direction: row; }
+    .env-sidebar { width: 220px; background: var(--bg-sidebar); border-right: 1px solid var(--border-color); padding: 14px 12px; display: flex; flex-direction: column; justify-content: space-between; flex-shrink: 0; }
+    .env-sec-title { font-size: 11px; color: var(--text-muted); margin: 8px 6px 6px; font-weight: 600; }
+    .env-nav-item { width: 100%; padding: 9px 10px; border-radius: 6px; display: flex; align-items: center; gap: 8px; text-align: left; color: var(--text-primary); margin-bottom: 3px; }
+    .env-nav-item:hover { background: var(--bg-hover); }
+    .env-nav-item.active { background: var(--bg-secondary); font-weight: 600; }
+    .env-new-dashed { width: 100%; height: 34px; border: 1px dashed var(--border-light); border-radius: 6px; display: flex; align-items: center; justify-content: center; gap: 5px; color: var(--text-secondary); }
+    .env-new-dashed:hover { border-color: var(--accent); color: var(--accent); background: var(--bg-card); }
+    .env-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .env-main-head { padding: 14px 20px 10px; display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 700; }
+    .env-main-body { flex: 1; overflow-y: auto; padding: 0 20px 16px; display: flex; flex-direction: column; gap: 12px; }
+    .env-tip-banner { padding: 8px 12px; border-radius: var(--radius); background: var(--bg-sidebar); color: var(--text-secondary); font-size: 11px; line-height: 1.5; }
+    .env-main-foot { padding: 12px 20px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 8px; }
+
+    .modal-box.settings-880 { width: 820px; height: 480px; display: flex; flex-direction: column; }
+    .settings-grid { flex: 1; display: flex; min-height: 0; }
+    .settings-menu { width: 190px; background: var(--bg-sidebar); border-right: 1px solid var(--border-color); padding: 10px 8px; display: flex; flex-direction: column; gap: 4px; }
+    .settings-menu-item { padding: 8px 12px; border-radius: var(--radius); text-align: left; color: var(--text-secondary); font-weight: 500; display: flex; align-items: center; gap: 8px; }
+    .settings-menu-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .settings-menu-item.active { background: var(--bg-secondary); color: var(--accent); font-weight: 600; }
+    .settings-panel { flex: 1; padding: 18px 22px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+    .theme-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .theme-card { border: 2px solid var(--border-color); border-radius: 6px; padding: 10px; cursor: pointer; }
+    .theme-card.active { border-color: var(--accent); background: var(--accent-soft); }
+
+    .modal-head { padding: 12px 16px; border-bottom: 1px solid var(--border-color); background: var(--bg-sidebar); display: flex; align-items: center; justify-content: space-between; font-weight: 700; font-size: 13px; }
+    .modal-body { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .modal-foot { padding: 10px 16px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 8px; background: var(--bg-sidebar); }
+
+    /* Import Project Page (Screenshots 1 & 3) */
+    .import-page { flex: 1; overflow-y: auto; padding: 24px 36px; background: var(--bg-primary); }
+    .import-container { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+    .import-page-head { display: flex; justify-content: space-between; align-items: center; }
+    .import-page-title { font-size: 17px; font-weight: 700; }
+    .import-section-label { font-weight: 600; color: var(--text-primary); margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+    .source-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; }
+    .source-card {
+      height: 44px; padding: 0 12px; border: 1px solid var(--border-color); border-radius: 6px;
+      background: var(--bg-card); display: flex; align-items: center; justify-content: space-between;
+      cursor: pointer; transition: all 0.15s;
+    }
+    .source-card:hover { border-color: var(--accent-border); background: var(--bg-sidebar); }
+    .source-card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--bg-card); }
+    .source-card-left { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+    .radio-dot { width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid var(--border-light); display: inline-flex; align-items: center; justify-content: center; }
+    .source-card.active .radio-dot { border-color: var(--accent); }
+    .source-card.active .radio-dot::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    .import-divider { height: 1px; background: var(--border-color); }
+    .toggle-switch { position: relative; width: 34px; height: 18px; border-radius: 99px; background: var(--bg-deep); cursor: pointer; transition: background 0.15s; display: inline-block; flex-shrink: 0; }
+    .toggle-switch.on { background: var(--accent); }
+    .toggle-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+    .toggle-switch.on::after { transform: translateX(16px); }
+    .drop-zone {
+      border: 1.5px dashed var(--border-light); border-radius: 6px; padding: 22px; text-align: center;
+      background: var(--bg-sidebar); cursor: pointer; color: var(--text-secondary);
+    }
+    .drop-zone:hover { border-color: var(--accent); background: var(--accent-soft); }
+
+    /* Line-numbered Editor for cURL Modal (Screenshot 4) */
+    .curl-editor-wrap {
+      display: flex; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-card);
+      height: 330px; overflow: hidden;
+    }
+    .curl-gutter {
+      width: 42px; padding: 10px 8px; background: var(--bg-sidebar); border-right: 1px solid var(--border-color);
+      color: var(--text-muted); font-family: var(--font-mono); font-size: 12px; line-height: 1.6; text-align: right; user-select: none; overflow: hidden;
+    }
+    .curl-textarea {
+      flex: 1; border: none; background: transparent; padding: 10px 12px; font-family: var(--font-mono);
+      font-size: 12px; line-height: 1.6; resize: none; overflow-y: auto;
+    }
+
+    /* Protocol Warnings & WS Split Composer */
+    .proto-warn-banner {
+      padding: 6px 10px; border-radius: var(--radius); margin-bottom: 8px;
+      background: var(--status-warning-bg); color: var(--status-warning);
+      border: 1px solid rgba(255, 180, 0, 0.3); font-size: 11px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .overridden-row { opacity: 0.55; text-decoration: line-through; }
+    .source-pill.auth { background: var(--status-success-bg); color: var(--status-success); }
+    .source-pill.system { background: var(--bg-secondary); color: var(--text-secondary); }
+    .source-pill.warn { background: var(--status-warning-bg); color: var(--status-warning); }
+    .ws-upper-row { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+    .ws-left-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+    .ws-right-pane { width: 42%; min-width: 260px; border-left: 1px solid var(--border-color); display: flex; flex-direction: column; background: var(--bg-card); }
+    .ws-msg-row { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border-color); font-family: var(--font-mono); font-size: 11px; }
+    .ws-dir-send { color: var(--status-success); font-weight: 700; }
+    .ws-dir-recv { color: var(--status-info); font-weight: 700; }
+    .ws-dir-sys { color: var(--text-muted); font-weight: 600; }
+    .ws-proto-chip { height: 100%; padding: 0 10px; border-right: 1px solid var(--border-color); display: inline-flex; align-items: center; font-family: var(--font-mono); font-weight: 700; color: var(--status-teal); background: var(--bg-sidebar); }
+
+    .toast { position: fixed; top: 54px; left: 50%; transform: translateX(-50%); background: var(--text-primary); color: var(--bg-primary); padding: 7px 14px; border-radius: 5px; font-weight: 600; box-shadow: var(--shadow-popover); z-index: 300; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Custom Frameless TitleBar (44px) -->
+    <header class="titlebar">
+      <div class="titlebar-left">
+        <div class="brand">
+          <span class="brand-icon">M</span>
+          <span>mypost</span>
+        </div>
+        <div style="position:relative;">
+          <button class="tb-btn tb-btn-soft" onclick="toggleDropdown('newProjMenu', event)">+ 新建/导入项目 ▾</button>
+          <div id="newProjMenu" class="dropdown-menu" style="display:none; top:32px; left:0; width:150px;">
+            <button class="dropdown-item" onclick="openModal('projectModal')"><span>📁 新建项目</span></button>
+            <button class="dropdown-item" onclick="openImportPage('swagger-url')"><span>📥 导入项目</span></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="titlebar-center">
+        <div style="position: relative;">
+          <button class="tb-btn" onclick="toggleDropdown('projectDropdown', event)">
+            <span>📁</span>
+            <span id="currentProjectName">默认项目</span>
+            <span style="color: var(--text-muted)">▾</span>
+          </button>
+          <div id="projectDropdown" class="dropdown-menu" style="display:none; top: 32px; left: 0; width: 220px;">
+            <button class="dropdown-item" onclick="switchProject('默认项目', 'C:\\Users\\dev\\.mypost\\default')"><span>📁 默认项目</span><span style="color:var(--accent)">●</span></button>
+            <button class="dropdown-item" onclick="switchProject('电商微服务网关', 'D:\\workspace\\mall-api-docs')"><span>📁 电商微服务网关</span></button>
+          </div>
+        </div>
+        <button class="tb-btn" onclick="showToast('已打开本地目录: ' + state.projectPath)">打开位置</button>
+        <button class="tb-btn tb-btn-ghost" title="从磁盘刷新数据" onclick="showToast('已从本地 JSON 刷新目录树与环境')">↻</button>
+      </div>
+
+      <div class="titlebar-right">
+        <button class="tb-btn" onclick="toggleTheme()" title="切换暖米白浅色 / 黑曜暖金深色">
+          <span id="themeIcon">🌙</span>
+          <span id="themeLabel">深色</span>
+        </button>
+        <div class="win-controls">
+          <button class="win-btn" title="最小化" onclick="showToast('IPC: window:minimize')">─</button>
+          <button class="win-btn" title="最大化/还原" onclick="showToast('IPC: window:maximize')">□</button>
+          <button class="win-btn close" title="关闭（最小化到托盘）" onclick="showToast('IPC: window:close')">✕</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="main-body">
+      <!-- Left Activity Bar: APIs, Docs, Settings -->
+      <aside class="activity-bar">
+        <div class="rail-group">
+          <button class="rail-item active" id="navApis" onclick="switchModule('apis')" title="接口管理 (再次点击可收起列表)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/></svg>
+            <span class="rail-label">APIs</span>
+          </button>
+          <button class="rail-item" id="navDocs" onclick="switchModule('docs')" title="文档与局域网分享管理">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M8 7h8"/><path d="M8 11h6"/></svg>
+            <span class="rail-label">文档</span>
+          </button>
+        </div>
+
+        <div class="rail-group">
+          <button class="rail-item" onclick="openModal('settingsModal')" title="系统设置 (Ctrl+,)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span class="rail-label">设置</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- Resource Tree Sidebar -->
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-search-row">
+          <div class="search-box">
+            <span style="color: var(--text-muted)">🔍</span>
+            <input id="treeSearchInput" type="text" placeholder="关键字/URL" oninput="renderTree()" />
+          </div>
+          <button class="plus-primary-btn" onclick="toggleGridCreatePopover(event)" title="新建 / 导入">+</button>
+        </div>
+
+        <!-- Screenshot 5: 2-Column Grid Create Popover -->
+        <div id="gridCreateMenu" class="grid-create-popover dropdown-menu" style="display:none;" onclick="event.stopPropagation()">
+          <div class="grid-pop-title">新建</div>
+          <div class="grid-2col">
+            <button class="grid-card-btn" onclick="createNewApi('http')"><span class="proto-ico" style="background:#ef4444;">H</span><span>HTTP</span></button>
+            <button class="grid-card-btn" onclick="createNewApi('sse')"><span class="proto-ico" style="background:#38bdf8;">S</span><span>Event Stream Request</span></button>
+            <button class="grid-card-btn" onclick="createNewApi('ws')"><span class="proto-ico" style="background:#eab308;">W</span><span>WebSocket</span></button>
+            <button class="grid-card-btn" onclick="closeAllDropdowns(); showToast('已新建目录：新目录')"><span class="proto-ico" style="background:#38bdf8;">📁</span><span>目录</span></button>
+          </div>
+          <div class="grid-pop-title">导入</div>
+          <div class="grid-2col" style="margin-bottom:0;">
+            <button class="grid-card-btn" onclick="openCurlModal()"><span>🔗</span><span>cURL 导入</span></button>
+            <button class="grid-card-btn" onclick="openImportPage('curl')"><span>📋</span><span>粘贴接口/文本</span></button>
+            <button class="grid-card-btn full" onclick="openImportPage('swagger')"><span>📥</span><span>其他文件导入（Swagger 文档 / URL / Postman）</span></button>
+          </div>
+        </div>
+
+        <div class="tree-header">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span>📁</span>
+            <span>全部接口</span>
+          </div>
+          <div class="tree-header-actions">
+            <button class="icon-btn-sm" title="刷新目录树" onclick="showToast('已刷新目录树')">↻</button>
+            <button class="icon-btn-sm" title="全部展开 / 折叠" onclick="toggleAllFolders()">⇕</button>
+            <button class="icon-btn-sm" title="收起侧边栏 (Ctrl+B)" onclick="toggleSidebar()">⇤</button>
+          </div>
+        </div>
+
+        <div class="tree-list" id="treeList"></div>
+      </aside>
+
+      <!-- APIs Workspace -->
+      <main class="workspace" id="apisWorkspace">
+        <div class="tab-bar">
+          <div class="tabs-scroll" id="tabsBar"></div>
+          <div class="tab-bar-right">
+            <div style="position: relative;">
+              <button class="env-pill" onclick="toggleDropdown('envDropdown', event)">
+                <span class="env-badge" id="envBadgeChar">默</span>
+                <span id="envNameLabel">默认环境</span>
+                <span style="color:var(--text-muted)">▾</span>
+              </button>
+              <div id="envDropdown" class="dropdown-menu" style="display:none; top: 30px; right: 0; width: 215px;">
+                <button class="dropdown-item" onclick="selectEnv('无环境', '')"><span>无环境</span></button>
+                <button class="dropdown-item" onclick="selectEnv('默认环境', 'http://127.0.0.1:8000')"><span>默认环境</span><span style="color:var(--status-info)">●</span></button>
+                <button class="dropdown-item" onclick="selectEnv('线上环境', 'https://api.example.com')"><span>线上环境</span></button>
+                <div style="height:1px; background:var(--border-color); margin:4px 0;"></div>
+                <button class="dropdown-item" onclick="openEnvUnifiedModal('env-default')"><span style="color:var(--accent)">⚙ 环境与全局参数管理</span></button>
+              </div>
+            </div>
+            <button class="icon-btn-sm" title="打开环境与全局变量管理" onclick="openEnvUnifiedModal('globals-vars')">👁</button>
+          </div>
+        </div>
+
+        <div class="workbench-row">
+          <div class="workbench-main">
+            <!-- API Name & Quick Actions (No Status Dropdown) -->
+            <div class="api-header-row">
+              <div class="api-name-group">
+                <input id="apiNameInput" class="api-name-input" type="text" value="HTTP接口" oninput="updateCurrentApiName(this.value)" />
+                <button class="folder-chip" onclick="showToast('打开所属目录选择器 (MoveToModal)')">
+                  <span>📁</span>
+                  <span id="apiFolderChip">test</span>
+                  <span>▾</span>
+                </button>
+              </div>
+              <div class="api-header-actions">
+                <button class="action-chip" onclick="showToast('已另存为新接口副本')">另存为</button>
+                <button class="action-chip" onclick="openModal('shareModal')">分享</button>
+                <button class="action-chip" onclick="openModal('docPreviewModal')">文档</button>
+                <button class="action-chip" id="codeDrawerBtn" onclick="toggleCodeDrawer()">&lt;/&gt; 代码</button>
+              </div>
+            </div>
+
+            <!-- URL & Protocol Bar (40px) -->
+            <div class="url-bar-row">
+              <div class="url-compound">
+                <span id="wsProtoChip" class="ws-proto-chip" style="display:none;">WS</span>
+                <select id="methodSelect" class="method-select m-GET" onchange="updateMethod(this.value)">
+                  <option value="GET">GET</option>
+                  <option value="POST">POST</option>
+                  <option value="PUT">PUT</option>
+                  <option value="DELETE">DELETE</option>
+                  <option value="PATCH">PATCH</option>
+                  <option value="HEAD">HEAD</option>
+                  <option value="OPTIONS">OPTIONS</option>
+                </select>
+                <span class="pre-url-tag" id="preUrlHint">http://127.0.0.1:8000</span>
+                <input id="urlInput" class="url-input" type="text" placeholder="请输入URL或粘贴cURL文本" oninput="updateUrl(this.value)" />
+                <select id="protocolSelect" class="protocol-select" title="选择请求协议版本" onchange="updateProtocol(this.value)">
+                  <option value="http/1.1" selected>http/1.1</option>
+                  <option value="http/2">http/2</option>
+                </select>
+              </div>
+
+              <!-- Split Send / SSE Connect Button -->
+              <div class="split-btn-group" id="sendGroup">
+                <button id="sendBtn" class="send-main" onclick="triggerSend(false)">发送</button>
+                <button id="sendArrowBtn" class="send-arrow" onclick="toggleDropdown('sendMenu', event)">▾</button>
+                <div id="sendMenu" class="dropdown-menu" style="display:none; top:44px; right:0;">
+                  <button class="dropdown-item" onclick="triggerSend(true)"><span>发送并保存</span></button>
+                </div>
+              </div>
+
+              <!-- Split Save Button -->
+              <div id="saveGroup" class="split-btn-group">
+                <button class="save-main" onclick="saveCurrentApi()">保存 <span id="saveBtnDot" class="dirty-dot" style="display:none;"></span></button>
+                <button class="save-arrow" onclick="toggleDropdown('saveMenu', event)">▾</button>
+                <div id="saveMenu" class="dropdown-menu" style="display:none; top:44px; right:0;">
+                  <button class="dropdown-item" onclick="saveCurrentApi()"><span>保存 (Ctrl+S)</span></button>
+                  <button class="dropdown-item" onclick="closeAllDropdowns(); showToast('已保存为新接口')"><span>另存为</span></button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Split Request / Response Area -->
+            <div id="httpSplitArea" class="split-container">
+              <section class="pane-top" id="paneTop">
+                <div class="ws-upper-row">
+                  <div class="ws-left-pane">
+                    <div class="sub-tabs">
+                      <div class="sub-tab-list" id="reqTabList"></div>
+                    </div>
+                    <div class="pane-body" id="reqPaneBody"></div>
+                  </div>
+                  <aside class="ws-right-pane" id="wsComposerPane" style="display:none;"></aside>
+                </div>
+              </section>
+
+              <div class="resizer-h" id="splitResizer" title="拖拽调整请求与响应高度"></div>
+
+              <section class="pane-bottom">
+                <div class="sub-tabs">
+                  <div class="sub-tab-list" id="resTabList"></div>
+                  <div id="responseMetrics" class="status-metrics" style="display:none;"></div>
+                </div>
+                <div id="resContainer" style="flex:1; display:flex; min-height:0; overflow:hidden;"></div>
+              </section>
+            </div>
+          </div>
+
+          <!-- Right Code Drawer -->
+          <aside id="codeDrawer" class="code-drawer hidden">
+            <div class="tree-header" style="height:42px; padding:0 12px;">
+              <span>生成客户端代码</span>
+              <button class="icon-btn-sm" onclick="toggleCodeDrawer()">✕</button>
+            </div>
+            <div style="padding:12px; display:flex; flex-direction:column; gap:10px; flex:1; overflow:hidden;">
+              <select id="codeLangSelect" class="tb-btn" style="width:100%; height:30px;" onchange="renderCodeSnippet()">
+                <option value="curl">cURL (CLI)</option>
+                <option value="fetch">JavaScript (Fetch)</option>
+                <option value="axios">JavaScript (Axios)</option>
+                <option value="python">Python (Requests)</option>
+              </select>
+              <textarea id="codeOutput" class="code-area mono" style="flex:1; resize:none;" readonly></textarea>
+              <button class="send-main solo" style="height:34px; width:100%;" onclick="showToast('代码已复制到剪贴板')">复制代码</button>
+            </div>
+          </aside>
+        </div>
+      </main>
+
+      <!-- Docs & Share Module -->
+      <section id="docsWorkspace" class="docs-page" style="display:none;">
+        <div class="docs-top">
+          <div>
+            <h2 style="font-size:15px; margin-bottom:4px;">文档与局域网分享</h2>
+            <div style="color:var(--text-secondary);">本地分享服务已就绪：<span class="mono" style="color:var(--accent)">http://192.168.1.28:30990</span></div>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <div class="search-box" style="width:210px;">
+              <span>🔍</span>
+              <input id="shareSearchInput" type="text" placeholder="搜索分享标题或路径" oninput="renderDocsList()" />
+            </div>
+            <button class="tb-btn" onclick="openModal('docPreviewModal')">导出项目 Markdown</button>
+            <button class="send-main solo" style="height:30px;" onclick="openModal('shareModal')">+ 新建分享</button>
+          </div>
+        </div>
+        <div class="docs-tabs" id="docsFilterTabs">
+          <button class="sub-tab active" onclick="filterDocs('all', this)">全部</button>
+          <button class="sub-tab" onclick="filterDocs('diy', this)">自定义分享</button>
+          <button class="sub-tab" onclick="filterDocs('folder', this)">目录</button>
+          <button class="sub-tab" onclick="filterDocs('api', this)">HTTP</button>
+          <button class="sub-tab" onclick="filterDocs('sse', this)">SSE</button>
+          <button class="sub-tab" onclick="filterDocs('ws', this)">WebSocket</button>
+        </div>
+        <div class="docs-body" id="docsListBody"></div>
+      </section>
+
+      <!-- Import Project (Manual) Workspace (Screenshots 1 & 3) -->
+      <section id="importWorkspace" class="import-page" style="display:none;">
+        <div class="import-container" id="importContainer"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Screenshots 1, 2, 3: Unified Environment & Global Config Modal -->
+  <div id="envUnifiedModal" class="modal-backdrop hidden" onclick="closeModalOnBg(event, 'envUnifiedModal')">
+    <div class="modal-box env-unified">
+      <div class="env-sidebar">
+        <div>
+          <div class="env-sec-title">全局</div>
+          <button class="env-nav-item" id="envNavCookie" onclick="switchEnvModalTab('globals-cookie')"><span>🍪</span><span>Cookie管理器</span></button>
+          <button class="env-nav-item" id="envNavParams" onclick="switchEnvModalTab('globals-params')"><span>⚙</span><span>全局参数</span></button>
+          <button class="env-nav-item" id="envNavVars" onclick="switchEnvModalTab('globals-vars')"><span>|x|</span><span>全局变量</span></button>
+          <div class="env-sec-title" style="margin-top:14px;">环境管理</div>
+          <div id="envSidebarList"></div>
+        </div>
+        <button class="env-new-dashed" onclick="addEnvInModal()">+ 新建环境</button>
+      </div>
+      <div class="env-main">
+        <div class="env-main-head">
+          <span id="envModalTitle">环境设置</span>
+          <button class="icon-btn-sm" onclick="closeModal('envUnifiedModal')">✕</button>
+        </div>
+        <div class="env-main-body" id="envModalBody"></div>
+        <div class="env-main-foot">
+          <button class="tb-btn" style="height:32px; padding:0 14px;" onclick="closeModal('envUnifiedModal'); showToast('已保存配置并关闭')">保存并关闭</button>
+          <button class="send-main solo" style="height:32px; padding:0 16px;" onclick="showToast('配置已保存')">保存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Batch Edit & Other Modals -->
+  <div id="batchEditModal" class="modal-backdrop hidden" onclick="closeModalOnBg(event, 'batchEditModal')">
+    <div class="modal-box">
+      <div class="modal-head"><span>批量编辑参数 (Key-Value)</span><button onclick="closeModal('batchEditModal')">✕</button></div>
+      <div class="modal-body">
+        <p style="color:var(--text-secondary);">格式：<span class="mono">参数名:参数值</span>（每行一条），将同步更新当前参数表。</p>
+        <textarea id="batchEditText" class="code-area mono" style="height:140px;">X-Trace-Id:{{uuid}}
+Accept:application/json</textarea>
+      </div>
+      <div class="modal-foot">
+        <button class="tb-btn" onclick="closeModal('batchEditModal')">取消</button>
+        <button class="send-main solo" style="height:32px;" onclick="applyBatchEdit()">应用导入</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="projectModal" class="modal-backdrop hidden" onclick="closeModalOnBg(event, 'projectModal')">
+    <div class="modal-box" style="width:460px;">
+      <div class="modal-head" style="background:var(--bg-card); border-bottom:none; padding-bottom:4px;"><span>新建项目</span><button onclick="closeModal('projectModal')">✕</button></div>
+      <div class="modal-body" style="padding-top:8px;">
+        <div>
+          <div style="font-weight:600; margin-bottom:6px;">项目名称</div>
+          <input id="newProjNameInput" class="tb-btn" style="width:100%; height:34px;" placeholder="请输入项目名称" />
+        </div>
+        <div>
+          <div style="font-weight:600; margin-bottom:6px;">存储位置</div>
+          <div style="display:flex; gap:8px;">
+            <input id="newProjPathInput" class="tb-btn mono" style="flex:1; height:34px;" value="C:\Users\dev\.mypost\projects" />
+            <button class="tb-btn" style="height:34px;" onclick="showToast('调用系统目录选择器 (dialog:selectDirectory)')">📁 选择位置</button>
+          </div>
+        </div>
+        <div>
+          <div style="font-weight:600; margin-bottom:6px;">项目描述</div>
+          <textarea id="newProjDescInput" class="code-area" style="min-height:84px; background:var(--bg-card);" placeholder="请输入项目描述"></textarea>
+        </div>
+      </div>
+      <div class="modal-foot" style="background:var(--bg-card); border-top:none; padding-top:0;">
+        <button class="tb-btn" style="height:32px; padding:0 16px;" onclick="closeModal('projectModal')">取消</button>
+        <button class="send-main solo" style="height:32px; padding:0 18px;" onclick="createProjectConfirm()">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="settingsModal" class="modal-backdrop hidden" onclick="closeModalOnBg(event, 'settingsModal')">
+    <div class="modal-box settings-880">
+      <div class="modal-head"><span>系统设置</span><button onclick="closeModal('settingsModal')">✕</button></div>
+      <div class="settings-grid">
+        <div class="settings-menu" id="settingsMenu">
+          <button class="settings-menu-item active" onclick="switchSettingTab('theme', this)">🎨 主题外观</button>
+          <button class="settings-menu-item" onclick="switchSettingTab('request', this)">🚀 请求设置</button>
+          <button class="settings-menu-item" onclick="switchSettingTab('cert', this)">🛡 证书管理</button>
+          <button class="settings-menu-item" onclick="switchSettingTab('general', this)">⚙ 常规与系统</button>
+          <button class="settings-menu-item" onclick="switchSettingTab('about', this)">ℹ 版本信息</button>
+        </div>
+        <div class="settings-panel" id="settingsPanel"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="shareModal" class="modal-backdrop hidden" onclick="closeModalOnBg(event, 'shareModal')">
+    <div class="modal-box">
+      <div class="modal-head"><span>局域网免登录分享</span><button onclick="closeModal('shareModal')">✕</button></div>
+      <div class="modal-body">
+        <label style="font-weight:600;">分享标题</label>
+        <input class="tb-btn" style="height:34px;" value="用户认证与订单接口文档" />
+        <label style="font-weight:600;">局域网访问链接</label>
+        <input class="tb-btn mono" style="height:34px;" readonly value="http://192.168.1.28:30990/s/a8f2k9" />
+      </div>
+      <div class="modal-foot">
+        <button class="tb-btn" onclick="closeModal('shareModal')">取消</button>
+        <button class="send-main solo" style="height:32px;" onclick="closeModal('shareModal'); showToast('分享链接已生成并复制')">创建并复制</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="docPreviewModal" class="modal-backdrop hidden" onclick="closeModalOnBg(event, 'docPreviewModal')">
+    <div class="modal-box" style="width:560px;">
+      <div class="modal-head"><span>Markdown 文档预览</span><button onclick="closeModal('docPreviewModal')">✕</button></div>
+      <div class="modal-body">
+        <pre class="code-area mono" style="height:220px; overflow:auto;">## GET HTTP接口
+- **协议**: http/1.1 (支持切换 http/2)
+- **URL**: `http://127.0.0.1:8000/item/list`</pre>
+      </div>
+      <div class="modal-foot">
+        <button class="tb-btn" onclick="showToast('已导出为 .md 文件')">导出 .md</button>
+        <button class="send-main solo" style="height:32px;" onclick="closeModal('docPreviewModal')">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Screenshot 4: From cURL Import Modal -->
+  <div id="curlImportModal" class="modal-backdrop hidden" onclick="closeModalOnBg(event, 'curlImportModal')">
+    <div class="modal-box" style="width:680px;">
+      <div class="modal-head" style="background:var(--bg-card); border-bottom:none;"><span>从CURL导入接口</span><button onclick="closeModal('curlImportModal')">✕</button></div>
+      <div class="modal-body" style="padding-top:4px;">
+        <div class="curl-editor-wrap">
+          <div class="curl-gutter" id="curlGutter">1</div>
+          <textarea id="curlModalInput" class="curl-textarea" placeholder="在此粘贴 cURL 命令，例如：&#10;curl -X POST 'https://api.example.com/v1/orders' -H 'Content-Type: application/json' -d '{&quot;amount&quot;:99}'" oninput="updateCurlGutter()" onscroll="document.getElementById('curlGutter').scrollTop=this.scrollTop"></textarea>
+        </div>
+      </div>
+      <div class="modal-foot" style="background:var(--bg-card); border-top:none;">
+        <button class="tb-btn" style="height:32px; padding:0 16px;" onclick="closeModal('curlImportModal')">取消</button>
+        <button class="send-main solo" style="height:32px; padding:0 18px;" onclick="executeCurlImport()">导入</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const state = {
+      theme: 'light',
+      fontScale: 100,
+      module: 'apis',
+      sidebarCollapsed: false,
+      projectName: '默认项目',
+      projectPath: 'C:\\Users\\dev\\.mypost\\default',
+      envName: '默认环境',
+      preUrl: 'http://127.0.0.1:8000',
+      activeApiId: 'api-http-demo',
+      selectedFolderId: null,
+      activeReqTab: 'header',
+      activeResTab: 'body',
+      publicExpanded: true,
+      showTypeCol: true,
+      showDescCol: true,
+      sending: false,
+      codeDrawerOpen: false,
+      foldersCollapsed: false,
+      docsFilter: 'all',
+      selectedShares: [],
+      envModalTab: 'env-default',
+      globalParamSubTab: 'Header',
+      sseLeftCollapsed: false,
+      sseViewMode: 'stream', // 'stream' | 'aggregate'
+      selectedSseIndex: 0,
+      importSource: 'swagger-url', // 'swagger' | 'swagger-url' | 'curl' | 'postman'
+      importTarget: 'current', // 'current' | 'new'
+      importAddBasePath: false,
+      importAddHost: false,
+      importConflict: 'replace',
+      importSwaggerUrl: '',
+      importPreviewItems: null,
+      projects: [
+        { name: '默认项目', path: 'C:\\Users\\dev\\.mypost\\default' },
+        { name: '电商微服务网关', path: 'D:\\workspace\\mall-api-docs' }
+      ],
+      envs: [
+        {
+          id: 'env-default',
+          name: '默认环境',
+          services: [{ name: '默认服务', url: 'http://127.0.0.1:8000', isDefault: true }],
+          vars: [{ key: 'token', value: '123', desc: '' }]
+        }
+      ],
+      globalVars: [{ key: 'appVersion', value: '2.0.1', desc: '客户端版本号' }],
+      globalHeaders: [
+        { key: 'Accept', value: '*/*', type: 'String', required: true, source: '全局' },
+        { key: 'Accept-Encoding', value: 'gzip, deflate, br', type: 'String', required: true, source: '全局' },
+        { key: 'User-Agent', value: 'mypostRuntime/2.0.0', type: 'String', required: true, source: '全局' },
+        { key: 'Connection', value: 'keep-alive', type: 'String', required: true, source: '全局' }
+      ],
+      shares: [
+        { id: 's1', title: '默认项目 · 全量接口文档', type: 'diy', url: 'http://192.168.1.28:30990/s/proj01', pwd: false },
+        { id: 's2', title: 'test 目录接口集合', type: 'folder', url: 'http://192.168.1.28:30990/s/usr882', pwd: true },
+        { id: 's3', title: 'SSE接口文档', type: 'sse', url: 'http://192.168.1.28:30990/s/sse901', pwd: false }
+      ],
+      apis: [
+        {
+          id: 'api-sse-mock', parentId: '0', type: 'sse', name: 'SSE接口', folderName: '根目录',
+          method: 'POST', url: '/v1/chat/completions', protocol: 'http/1.1', dirty: true, sseConnected: true, hasResponse: true,
+          headers: [{ checked: true, key: '', value: '', desc: '', type: 'string', required: false }],
+          query: [{ checked: true, key: '', value: '', desc: '', type: 'string', required: false }],
+          pathParams: [], cookies: [], queryAddEqual: false, cookieEncode: true,
+          auth: { type: 'bearer', token: '{{token}}', user: '', pass: '', key: 'X-API-Key', val: '', in: 'header' },
+          bodyMode: 'raw', rawType: 'json', bodyRaw: '{\n  "model": "deepseek-chat",\n  "stream": true,\n  "messages": [{ "role": "user", "content": "你好" }]\n}',
+          formData: [], urlencoded: [], binaryFile: '',
+          sseEvents: [
+            { event: 'item', time: '16:38:59', data: { id: 1, name: 'mock-item-1', price: 10.9, tags: ['sse', 'mock'], ts: '2026-11-28T16:38:59' } },
+            { event: 'item', time: '16:39:04', data: { id: 2, name: 'mock-item-2', price: 11.9, tags: ['sse', 'mock'], ts: '2026-11-28T16:39:04' } },
+            { event: 'item', time: '16:39:09', data: { id: 3, name: 'mock-item-3', price: 12.9, tags: ['sse', 'mock'], ts: '2026-11-28T16:39:09' } },
+            { event: 'item', time: '16:39:14', data: { id: 4, name: 'mock-item-4', price: 13.9, tags: ['sse', 'mock'], ts: '2026-11-28T16:39:14' } }
+          ]
+        },
+        {
+          id: 'api-http-demo', parentId: 'folder-test', type: 'http', name: 'HTTP接口', folderName: 'test',
+          method: 'GET', url: '/item/:id/list', protocol: 'http/1.1', dirty: false, hasResponse: true,
+          headers: [{ checked: true, key: '', value: '', desc: '', type: 'string', required: true }],
+          query: [{ checked: true, key: 'tags', value: '["vip","new"]', desc: 'array 类型自动展开', type: 'array', required: false }],
+          pathParams: [{ checked: true, key: 'id', value: '1001', desc: '路径参数 :id', type: 'string', required: true }],
+          cookies: [{ checked: true, key: 'locale', value: 'zh-CN', desc: '语言标识', type: 'string', required: false }],
+          queryAddEqual: false, cookieEncode: true,
+          auth: { type: 'inherit', token: '', user: '', pass: '', key: 'X-API-Key', val: '', in: 'header' },
+          bodyMode: 'none', rawType: 'json', bodyRaw: '{\n  "name": "示例载荷"\n}',
+          formData: [{ checked: true, key: 'avatar', value: '', type: 'file', fileName: 'avatar.png', contentType: 'image/png', desc: 'multipart 文件', required: true }],
+          urlencoded: [{ checked: true, key: 'grant_type', value: 'client_credentials', type: 'string', desc: '表单字段', required: true }],
+          binaryFile: ''
+        },
+        {
+          id: 'api-ws-demo', parentId: 'folder-test', type: 'ws', name: 'WSS接口', folderName: 'test',
+          method: 'GET', url: 'wss://echo.websocket.events', protocol: 'http/1.1', dirty: true, hasResponse: true,
+          headers: [{ checked: true, key: 'Origin', value: 'http://localhost:3000', desc: '握手 Origin', type: 'string', required: false }],
+          query: [{ checked: true, key: 'token', value: '{{token}}', desc: '握手鉴权', type: 'string', required: true }],
+          pathParams: [], cookies: [],
+          auth: { type: 'none', token: '', user: '', pass: '', key: 'X-API-Key', val: '', in: 'header' },
+          bodyMode: 'none', rawType: 'json', bodyRaw: '',
+          wsConnected: true, wsProtocols: 'graphql-transport-ws, v1.proto',
+          wsHeartbeat: { enabled: true, interval: 30, message: '{"type":"ping"}' },
+          wsDraftMode: 'json', wsDraft: '{\n  "action": "subscribe",\n  "channel": "orders"\n}',
+          wsDirFilter: 'all',
+          wsMessages: [
+            { seq: 1, dir: 'system', time: '16:50:01', data: '已建立 WebSocket 连接 (wss://echo.websocket.events)' },
+            { seq: 2, dir: 'send', time: '16:50:03', data: '{"action":"subscribe","channel":"orders"}' },
+            { seq: 3, dir: 'receive', time: '16:50:03', data: '{"status":"subscribed","channel":"orders"}' }
+          ]
+        }
+      ],
+      folders: [{ id: 'folder-test', name: 'test', collapsed: false }],
+      openTabIds: ['api-http-demo', 'api-sse-mock', 'api-ws-demo']
+    };
+
+    const getActiveApi = () => state.apis.find(a => a.id === state.activeApiId) || state.apis[0];
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function setTheme(mode) {
+      state.theme = mode;
+      document.documentElement.setAttribute('data-theme', mode === 'dark' ? 'dark' : '');
+      document.getElementById('themeIcon').textContent = mode === 'dark' ? '☀' : '🌙';
+      document.getElementById('themeLabel').textContent = mode === 'dark' ? '浅色' : '深色';
+    }
+    function toggleTheme() { setTheme(state.theme === 'light' ? 'dark' : 'light'); }
+    function setFontScale(pct) { state.fontScale = pct; document.documentElement.style.setProperty('--ui-scale', String(pct / 100)); }
+
+    function switchModule(mod) {
+      if (mod === 'apis' && state.module === 'apis') { toggleSidebar(); return; }
+      state.module = mod;
+      document.getElementById('navApis').classList.toggle('active', mod === 'apis');
+      document.getElementById('navDocs').classList.toggle('active', mod === 'docs');
+      document.getElementById('sidebar').style.display = mod === 'apis' ? 'flex' : 'none';
+      document.getElementById('apisWorkspace').style.display = mod === 'apis' ? 'flex' : 'none';
+      document.getElementById('docsWorkspace').style.display = mod === 'docs' ? 'flex' : 'none';
+      document.getElementById('importWorkspace').style.display = mod === 'import' ? 'block' : 'none';
+      if (mod === 'docs') renderDocsList();
+      if (mod === 'import') renderImportPage();
+    }
+
+    function openImportPage(source) {
+      closeAllDropdowns();
+      state.importSource = source || 'swagger-url';
+      state.importPreviewItems = null;
+      switchModule('import');
+    }
+
+    function createProjectConfirm() {
+      const name = (document.getElementById('newProjNameInput').value || '').trim();
+      const pathVal = (document.getElementById('newProjPathInput').value || '').trim();
+      if (!name) { showToast('请输入项目名称'); return; }
+      state.projects.push({ name, path: pathVal || 'C:\\Users\\dev\\.mypost\\projects\\' + name });
+      switchProject(name, pathVal);
+      document.getElementById('newProjNameInput').value = '';
+      document.getElementById('newProjDescInput').value = '';
+      closeModal('projectModal');
+    }
+
+    function openCurlModal() {
+      closeAllDropdowns();
+      document.getElementById('curlModalInput').value = "curl -X POST 'http://127.0.0.1:8000/v1/orders' \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"orderNo\":\"ORD-001\",\"amount\":88}'";
+      updateCurlGutter();
+      openModal('curlImportModal');
+    }
+
+    function updateCurlGutter() {
+      const txt = document.getElementById('curlModalInput').value || '';
+      const count = Math.max(1, txt.split(/\r?\n/).length);
+      document.getElementById('curlGutter').innerHTML = Array.from({ length: count }, (_, i) => i + 1).join('<br/>');
+    }
+
+    function parseCurlText(raw) {
+      const text = (raw || '').trim();
+      if (!/^curl/i.test(text)) return null;
+      const mMatch = text.match(/(?:-X|--request)\s+['"]?([A-Za-z]+)['"]?/);
+      const uMatch = text.match(/['"]?(https?:\/\/[^\s'"\\]+)['"]?/);
+      let method = mMatch ? mMatch[1].toUpperCase() : (/\s(?:-d|--data|--data-raw)\s/.test(text) ? 'POST' : 'GET');
+      let url = uMatch ? uMatch[1] : '/imported/curl';
+      let pathName = 'cURL导入接口';
+      try { const u = new URL(url); pathName = u.pathname || url; } catch {}
+      return { method, url, name: pathName, bodyRaw: '' };
+    }
+
+    function executeCurlImport() {
+      const raw = document.getElementById('curlModalInput').value;
+      const parsed = parseCurlText(raw);
+      if (!parsed) { showToast('请输入有效的 curl 命令'); return; }
+      const id = 'api-' + Date.now();
+      state.apis.unshift({
+        id, parentId: '0', type: 'http', name: parsed.name, folderName: '根目录',
+        method: parsed.method, url: parsed.url, protocol: 'http/1.1', dirty: false, hasResponse: false,
+        headers: [{ checked: true, key: '', value: '', desc: '', type: 'string', required: false }],
+        query: [{ checked: true, key: '', value: '', desc: '', type: 'string', required: false }],
+        bodyMode: parsed.method === 'POST' ? 'json' : 'none', bodyRaw: parsed.bodyRaw
+      });
+      state.openTabIds.push(id);
+      state.activeApiId = id;
+      closeModal('curlImportModal');
+      switchModule('apis');
+      renderAll();
+      showToast(`已从 cURL 导入接口：${parsed.method} ${parsed.name}`);
+    }
+
+    function renderImportPage() {
+      const sources = [
+        { id: 'swagger', name: 'Swagger (文档)', badge: '{}', color: '#65a30d' },
+        { id: 'swagger-url', name: 'Swagger URL', badge: '{}', color: '#65a30d' },
+        { id: 'curl', name: 'cURL导入', badge: 'cU', color: '#2563eb' },
+        { id: 'postman', name: 'Postman', badge: 'PM', color: '#f97316' }
+      ];
+      const showPathOpts = ['swagger', 'swagger-url', 'postman'].includes(state.importSource);
+      let inputBlock = '';
+      if (state.importSource === 'swagger-url') {
+        inputBlock = `
+          <div>
+            <div class="import-section-label" style="justify-content:space-between;">
+              <span>输入swagger地址</span>
+              <span style="font-size:11px; color:var(--text-muted); font-weight:400;">支持 OpenAPI 3.0 / Swagger 2.0 JSON/YAML URL（主进程直接拉取无跨域限制）</span>
+            </div>
+            <input id="importSwaggerUrlInput" class="tb-btn mono" style="width:100%; height:36px;" value="${state.importSwaggerUrl}" placeholder="输入OpenAPI/Swagger数据URL，例如 https://petstore.swagger.io/v2/swagger.json" oninput="state.importSwaggerUrl=this.value" />
+          </div>`;
+      } else if (state.importSource === 'swagger' || state.importSource === 'postman') {
+        const label = state.importSource === 'swagger' ? 'OpenAPI / Swagger 文档 (.json / .yaml / .yml)' : 'Postman Collection v2 / v2.1 (.json)';
+        inputBlock = `
+          <div>
+            <div class="import-section-label"><span>选择或粘贴 ${label}</span></div>
+            <div class="drop-zone" onclick="document.getElementById('importDocTextarea').value='{\\n  &quot;openapi&quot;: &quot;3.0.0&quot;,\\n  &quot;info&quot;: { &quot;title&quot;: &quot;示例订单服务&quot; },\\n  &quot;paths&quot;: { &quot;/v1/orders&quot;: { &quot;get&quot;: {}, &quot;post&quot;: {} } }\\n}'; showToast('已加载示例文档内容')">
+              点击选择本地文件，或直接点击此处填充示例 OpenAPI 文档
+            </div>
+            <textarea id="importDocTextarea" class="code-area mono" style="margin-top:8px; min-height:110px;" placeholder="亦可在此直接粘贴 JSON / YAML 文档内容..."></textarea>
+          </div>`;
+      } else {
+        inputBlock = `
+          <div>
+            <div class="import-section-label"><span>输入 cURL 命令文本</span></div>
+            <textarea id="importCurlPageText" class="code-area mono" style="min-height:130px;" placeholder="curl -X POST 'https://api.example.com/v1/login' -H 'Content-Type: application/json' -d '{&quot;user&quot;:&quot;admin&quot;}'"></textarea>
+          </div>`;
+      }
+
+      const previewHtml = state.importPreviewItems ? `
+        <div style="border:1px solid var(--border-color); border-radius:6px; padding:12px; background:var(--bg-sidebar);">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <strong>解析预览：共 ${state.importPreviewItems.length} 个接口（已应用路径选项：basePath=${state.importAddBasePath ? '开' : '关'}, host=${state.importAddHost ? '开' : '关'}）</strong>
+            <button class="send-main solo" style="height:30px;" onclick="commitManualImport()">确认导入</button>
+          </div>
+          ${state.importPreviewItems.map(it => `<div style="display:flex; gap:8px; padding:4px 0;" class="mono"><span class="m-badge m-${it.method}">${it.method}</span><span>${it.url}</span><span style="color:var(--text-muted)">(${it.name})</span></div>`).join('')}
+        </div>` : '';
+
+      document.getElementById('importContainer').innerHTML = `
+        <div class="import-page-head">
+          <div class="import-page-title">导入项目（手动）</div>
+          <button class="tb-btn" onclick="switchModule('apis')">← 返回 APIs 工作台</button>
+        </div>
+        <div>
+          <div class="import-section-label"><span>数据来源</span></div>
+          <div class="source-grid">
+            ${sources.map(s => `
+              <div class="source-card ${state.importSource === s.id ? 'active' : ''}" onclick="state.importSource='${s.id}'; state.importPreviewItems=null; renderImportPage()">
+                <div class="source-card-left"><span class="proto-ico" style="background:${s.color};">${s.badge}</span><span>${s.name}</span></div>
+                <span class="radio-dot"></span>
+              </div>`).join('')}
+          </div>
+        </div>
+        <div class="import-divider"></div>
+        <div>
+          <div class="import-section-label"><span>导入位置</span></div>
+          <div style="display:flex; align-items:center; gap:20px;">
+            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="radio" name="impTarget" ${state.importTarget === 'current' ? 'checked' : ''} onchange="state.importTarget='current'; renderImportPage()" /> 导入当前项目（${state.projectName}）</label>
+            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="radio" name="impTarget" ${state.importTarget === 'new' ? 'checked' : ''} onchange="state.importTarget='new'; renderImportPage()" /> 作为新项目</label>
+          </div>
+        </div>
+        ${showPathOpts ? `
+        <div class="import-divider"></div>
+        <div>
+          <div class="import-section-label"><span>路径处理方式与冲突策略</span></div>
+          <div style="display:flex; align-items:center; gap:24px; flex-wrap:wrap;">
+            <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer;" onclick="state.importAddBasePath=!state.importAddBasePath; renderImportPage()">
+              <span>接口路径加上 basePath</span><span class="toggle-switch ${state.importAddBasePath ? 'on' : ''}"></span>
+            </label>
+            <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer;" onclick="state.importAddHost=!state.importAddHost; renderImportPage()">
+              <span>接口路径加上 host</span><span class="toggle-switch ${state.importAddHost ? 'on' : ''}"></span>
+            </label>
+            <label style="display:inline-flex; align-items:center; gap:6px;">
+              <span>冲突处理：</span>
+              <select class="tb-btn" style="height:26px;" onchange="state.importConflict=this.value">
+                <option value="replace" ${state.importConflict === 'replace' ? 'selected' : ''}>覆盖已有接口</option>
+                <option value="skip" ${state.importConflict === 'skip' ? 'selected' : ''}>跳过冲突接口</option>
+              </select>
+            </label>
+          </div>
+        </div>` : ''}
+        <div class="import-divider"></div>
+        ${inputBlock}
+        ${previewHtml}
+        <div style="display:flex; justify-content:flex-end;">
+          <button class="send-main solo" style="height:34px; padding:0 22px;" onclick="executeManualImport()">继续</button>
+        </div>`;
+    }
+
+    function executeManualImport() {
+      const prefixHost = state.importAddHost ? 'https://petstore.swagger.io' : '';
+      const prefixBase = state.importAddBasePath ? '/v2' : '';
+      if (state.importSource === 'curl') {
+        const raw = document.getElementById('importCurlPageText')?.value || "curl -X POST 'https://api.example.com/v1/login'";
+        const p = parseCurlText(raw) || { method: 'POST', url: 'https://api.example.com/v1/login', name: '/v1/login' };
+        state.importPreviewItems = [{ method: p.method, url: p.url, name: p.name }];
+      } else {
+        state.importPreviewItems = [
+          { method: 'GET', url: `${prefixHost}${prefixBase}/pet/findByStatus`, name: '按状态查询宠物' },
+          { method: 'POST', url: `${prefixHost}${prefixBase}/store/order`, name: '提交订单' }
+        ];
+      }
+      renderImportPage();
+    }
+
+    function commitManualImport() {
+      const items = state.importPreviewItems || [];
+      items.forEach((it, idx) => {
+        const id = 'api-imp-' + Date.now() + '-' + idx;
+        state.apis.unshift({
+          id, parentId: '0', type: 'http', name: it.name, folderName: '根目录',
+          method: it.method, url: it.url, protocol: 'http/1.1', dirty: false, hasResponse: false,
+          headers: [{ checked: true, key: '', value: '', desc: '', type: 'string', required: false }],
+          query: [{ checked: true, key: '', value: '', desc: '', type: 'string', required: false }],
+          bodyMode: 'none', bodyRaw: ''
+        });
+        if (idx === 0) { state.openTabIds.push(id); state.activeApiId = id; }
+      });
+      state.importPreviewItems = null;
+      switchModule('apis');
+      renderAll();
+      showToast(`成功导入 ${items.length} 个接口`);
+    }
+
+    function toggleSidebar() {
+      state.sidebarCollapsed = !state.sidebarCollapsed;
+      document.getElementById('sidebar').classList.toggle('collapsed', state.sidebarCollapsed);
+    }
+    function toggleAllFolders() {
+      state.foldersCollapsed = !state.foldersCollapsed;
+      state.folders.forEach(f => f.collapsed = state.foldersCollapsed);
+      renderTree();
+    }
+
+    function toggleGridCreatePopover(e) {
+      e.stopPropagation();
+      const el = document.getElementById('gridCreateMenu');
+      const isOpen = el.style.display === 'block';
+      closeAllDropdowns();
+      el.style.display = isOpen ? 'none' : 'block';
+    }
+
+    function renderTree() {
+      const q = (document.getElementById('treeSearchInput').value || '').trim().toLowerCase();
+      const container = document.getElementById('treeList');
+      let html = '';
+
+      state.apis.filter(a => a.parentId === '0').forEach(api => {
+        if (q && !api.name.toLowerCase().includes(q) && !api.url.toLowerCase().includes(q)) return;
+        html += renderApiTreeItem(api, 0);
+      });
+
+      state.folders.forEach(folder => {
+        const children = state.apis.filter(a => a.parentId === folder.id && (!q || a.name.toLowerCase().includes(q) || a.url.toLowerCase().includes(q)));
+        if (q && children.length === 0) return;
+        const fSelected = state.selectedFolderId === folder.id ? 'folder-selected' : '';
+        html += `
+          <div class="tree-item folder ${fSelected}" onclick="selectFolder('${folder.id}')">
+            <span style="width:12px; color:var(--text-muted)">${folder.collapsed && !q ? '▸' : '▾'}</span>
+            <span>📁</span>
+            <span class="tree-item-name">${folder.name}</span>
+          </div>`;
+        if (!folder.collapsed || q) children.forEach(api => { html += renderApiTreeItem(api, 16); });
+      });
+
+      html += `<button class="tree-new-cta" style="margin-top:8px;" onclick="createNewApi('http')"><span>+</span><span>新建</span></button>`;
+      container.innerHTML = html;
+    }
+
+    function renderApiTreeItem(api, indentPx) {
+      const active = !state.selectedFolderId && api.id === state.activeApiId ? 'active' : '';
+      const badgeText = api.type === 'sse' ? 'SSE' : api.type === 'ws' ? 'WS' : api.method;
+      const badgeCls = api.type === 'sse' ? 'm-SSE' : api.type === 'ws' ? 'm-WS' : `m-${api.method}`;
+      return `
+        <div class="tree-item ${active}" style="padding-left: ${10 + indentPx}px;" onclick="selectApi('${api.id}')">
+          <span class="m-badge ${badgeCls}">${badgeText}</span>
+          <span class="tree-item-name">${api.name}</span>
+        </div>`;
+    }
+
+    function selectFolder(id) {
+      const f = state.folders.find(x => x.id === id);
+      if (f) f.collapsed = !f.collapsed;
+      state.selectedFolderId = id;
+      renderTree();
+    }
+
+    function selectApi(id) {
+      state.selectedFolderId = null;
+      if (!state.openTabIds.includes(id)) state.openTabIds.push(id);
+      state.activeApiId = id;
+      renderAll();
+    }
+
+    function createNewApi(type) {
+      const id = 'api-' + Date.now();
+      const map = {
+        http: { method: 'POST', name: '未命名接口', url: '' },
+        sse: { method: 'POST', name: 'SSE接口', url: '/sse/mock' },
+        ws: { method: 'GET', name: 'WSS接口', url: 'wss://echo.websocket.events' }
+      };
+      const cfg = map[type];
+      state.apis.unshift({
+        id, parentId: '0', type, name: cfg.name, folderName: '根目录',
+        method: cfg.method, url: cfg.url, protocol: 'http/1.1', dirty: true, hasResponse: false,
+        sseConnected: false, sseEvents: [],
+        headers: [{ checked: true, key: '', value: '', desc: '', type: 'string', required: false }],
+        query: [{ checked: true, key: '', value: '', desc: '', type: 'string', required: false }],
+        pathParams: [], cookies: [], queryAddEqual: false, cookieEncode: true,
+        auth: { type: 'none', token: '', user: '', pass: '', key: 'X-API-Key', val: '', in: 'header' },
+        bodyMode: type === 'sse' ? 'raw' : 'none', rawType: 'json', bodyRaw: '',
+        formData: [], urlencoded: [], binaryFile: '',
+        wsConnected: false, wsProtocols: '', wsHeartbeat: { enabled: false, interval: 30, message: 'ping' },
+        wsDraftMode: 'json', wsDraft: '{\n  "action": "ping"\n}', wsDirFilter: 'all', wsMessages: []
+      });
+      state.selectedFolderId = null;
+      state.openTabIds.push(id);
+      state.activeApiId = id;
+      state.activeReqTab = 'header';
+      closeAllDropdowns();
+      renderAll();
+    }
+
+    function closeTab(id, e) {
+      e.stopPropagation();
+      const idx = state.openTabIds.indexOf(id);
+      if (idx === -1) return;
+      state.openTabIds.splice(idx, 1);
+      if (state.activeApiId === id) state.activeApiId = state.openTabIds[Math.max(0, idx - 1)] || null;
+      renderAll();
+    }
+
+    function renderTabs() {
+      const bar = document.getElementById('tabsBar');
+      let html = '';
+      state.openTabIds.forEach(tid => {
+        const api = state.apis.find(a => a.id === tid);
+        if (!api) return;
+        const active = tid === state.activeApiId ? 'active' : '';
+        const badgeText = api.type === 'sse' ? 'SSE' : api.type === 'ws' ? 'WS' : api.method;
+        const badgeCls = api.type === 'sse' ? 'm-SSE' : api.type === 'ws' ? 'm-WS' : `m-${api.method}`;
+        html += `
+          <div class="tab-item ${active}" onclick="selectApi('${tid}')">
+            <span class="m-badge ${badgeCls}" style="min-width:auto">${badgeText}</span>
+            <span class="tab-name">${api.name}</span>
+            ${api.dirty ? '<span class="dirty-dot" title="未保存修改"></span>' : ''}
+            <button class="tab-close" onclick="closeTab('${tid}', event)" title="关闭">✕</button>
+          </div>`;
+      });
+      html += `<button class="icon-btn-sm" style="margin-left:4px;" title="新建标签页 (Ctrl+T)" onclick="createNewApi('http')">+</button>`;
+      html += `<button class="icon-btn-sm" title="更多操作" onclick="showToast('支持：保存全部 / 关闭其他 / 关闭全部')">⋯</button>`;
+      bar.innerHTML = html;
+    }
+
+    function extractPathKeys(url) {
+      if (!url) return [];
+      const clean = url.split(/[?#]/)[0].replace(/^\{\{[^}]+\}\}/, '');
+      const keys = [];
+      let m;
+      const r1 = /(?:^|[^a-zA-Z0-9_]):([a-zA-Z0-9_-]+)/g;
+      while ((m = r1.exec(clean))) if (!keys.includes(m[1])) keys.push(m[1]);
+      const r2 = /(?<!\{)\{([a-zA-Z0-9_-]+)\}(?!\})/g;
+      while ((m = r2.exec(clean))) if (!keys.includes(m[1])) keys.push(m[1]);
+      return keys;
+    }
+
+    function computeInheritedHeaders(api) {
+      const list = [];
+      const explicitKeys = new Set((api.headers || []).filter(h => h.checked && h.key).map(h => h.key.trim().toLowerCase()));
+      if (api.type === 'http') {
+        state.globalHeaders.forEach(g => list.push({ ...g, overridden: explicitKeys.has(g.key.toLowerCase()), hopByHop: ['connection', 'keep-alive', 'upgrade', 'transfer-encoding'].includes(g.key.toLowerCase()) }));
+      } else if (api.type === 'sse') {
+        list.push({ key: 'Accept', value: 'text/event-stream', type: 'String', required: true, source: '系统', overridden: explicitKeys.has('accept') });
+        list.push({ key: 'Cache-Control', value: 'no-cache', type: 'String', required: true, source: '系统', overridden: explicitKeys.has('cache-control') });
+      } else if (api.type === 'ws') {
+        list.push({ key: 'Upgrade', value: 'websocket', type: 'String', required: true, source: '系统', overridden: false });
+        list.push({ key: 'Connection', value: 'Upgrade', type: 'String', required: true, source: '系统', overridden: false });
+        if (api.wsProtocols && api.wsProtocols.trim()) {
+          list.push({ key: 'Sec-WebSocket-Protocol', value: api.wsProtocols, type: 'String', required: false, source: '子协议', overridden: false });
+        }
+      }
+      if (api.auth && api.auth.type === 'bearer' && api.auth.token) {
+        list.push({ key: 'Authorization', value: 'Bearer ' + api.auth.token, type: 'String', required: true, source: 'Auth', overridden: explicitKeys.has('authorization') });
+      } else if (api.auth && api.auth.type === 'basic' && api.auth.user) {
+        list.push({ key: 'Authorization', value: `Basic Base64(${api.auth.user}:***)`, type: 'String', required: true, source: 'Auth', overridden: explicitKeys.has('authorization') });
+      } else if (api.auth && api.auth.type === 'apikey' && api.auth.in === 'header' && api.auth.key) {
+        list.push({ key: api.auth.key, value: api.auth.val || '', type: 'String', required: true, source: 'Auth', overridden: explicitKeys.has(api.auth.key.toLowerCase()) });
+      }
+      return list;
+    }
+
+    function renderWorkbench() {
+      const api = getActiveApi();
+      if (!api) return;
+      document.getElementById('apiNameInput').value = api.name;
+      document.getElementById('apiFolderChip').textContent = api.folderName;
+      document.getElementById('preUrlHint').textContent = api.type === 'ws' ? '' : state.preUrl;
+      document.getElementById('urlInput').value = api.url;
+      document.getElementById('urlInput').placeholder = api.type === 'ws' ? '请输入 ws:// 或 wss:// 地址' : '请输入URL或粘贴cURL文本';
+      document.getElementById('protocolSelect').value = api.protocol;
+      document.getElementById('protocolSelect').style.display = api.type === 'http' ? 'block' : 'none';
+      document.getElementById('saveGroup').classList.toggle('dirty', api.dirty);
+      document.getElementById('saveBtnDot').style.display = api.dirty ? 'inline-block' : 'none';
+
+      const wsChip = document.getElementById('wsProtoChip');
+      const methodEl = document.getElementById('methodSelect');
+      const sBtn = document.getElementById('sendBtn');
+      const sArrow = document.getElementById('sendArrowBtn');
+
+      if (api.type === 'ws') {
+        wsChip.style.display = 'inline-flex';
+        methodEl.style.display = 'none';
+        sArrow.style.display = 'none';
+        sBtn.className = api.wsConnected ? 'send-main cancel solo' : 'send-main solo';
+        sBtn.textContent = api.wsConnected ? '断开连接' : '连接';
+        if (!['header', 'query', 'path', 'protocols', 'heartbeat', 'auth'].includes(state.activeReqTab)) state.activeReqTab = 'header';
+      } else if (api.type === 'sse') {
+        wsChip.style.display = 'none';
+        methodEl.style.display = 'block';
+        methodEl.innerHTML = `<option value="GET">GET</option><option value="POST">POST</option>`;
+        if (!['GET', 'POST'].includes(api.method)) api.method = 'GET';
+        methodEl.value = api.method;
+        methodEl.className = `method-select m-${api.method}`;
+        sArrow.style.display = 'none';
+        sBtn.className = api.sseConnected ? 'send-main cancel solo' : 'send-main solo';
+        sBtn.textContent = api.sseConnected ? '关闭连接' : '开始连接';
+        if (['protocols', 'heartbeat'].includes(state.activeReqTab)) state.activeReqTab = 'header';
+      } else {
+        wsChip.style.display = 'none';
+        methodEl.style.display = 'block';
+        methodEl.innerHTML = ['GET','POST','PUT','DELETE','PATCH','HEAD','OPTIONS'].map(m => `<option value="${m}">${m}</option>`).join('');
+        methodEl.value = api.method;
+        methodEl.className = `method-select m-${api.method}`;
+        sArrow.style.display = 'inline-flex';
+        sBtn.className = state.sending ? 'send-main cancel' : 'send-main';
+        sBtn.textContent = state.sending ? '取消' : '发送';
+        if (['protocols', 'heartbeat'].includes(state.activeReqTab)) state.activeReqTab = 'header';
+      }
+
+      renderReqTabsBar();
+      renderReqPane();
+      renderWsComposer();
+      renderResPane();
+      if (state.codeDrawerOpen) renderCodeSnippet();
+    }
+
+    function renderReqTabsBar() {
+      const api = getActiveApi();
+      const tabBar = document.getElementById('reqTabList');
+      const hCount = (api.headers || []).filter(x => x.checked && x.key).length;
+      const qCount = (api.query || []).filter(x => x.checked && x.key).length;
+      const pCount = (api.pathParams || []).length;
+      const cCount = (api.cookies || []).filter(x => x.checked && x.key).length;
+
+      const tabs = api.type === 'ws'
+        ? [
+            { k: 'header', label: 'Headers', count: hCount },
+            { k: 'query', label: 'Query', count: qCount },
+            { k: 'path', label: 'Path', count: pCount },
+            { k: 'protocols', label: '子协议', dot: Boolean(api.wsProtocols?.trim()) },
+            { k: 'heartbeat', label: '心跳保活', dot: Boolean(api.wsHeartbeat?.enabled) },
+            { k: 'auth', label: '认证', dot: api.auth?.type && api.auth.type !== 'none' }
+          ]
+        : [
+            { k: 'header', label: 'Header', count: hCount },
+            { k: 'query', label: 'Query', count: qCount },
+            { k: 'path', label: 'Path', count: pCount },
+            { k: 'body', label: 'Body', tag: api.bodyMode !== 'none' ? api.bodyMode : '' },
+            { k: 'auth', label: '认证', dot: api.auth?.type && api.auth.type !== 'none' },
+            { k: 'cookie', label: 'Cookie', count: cCount },
+            { k: 'pre', label: '预执行操作' },
+            { k: 'tests', label: '后执行操作' }
+          ];
+
+      tabBar.innerHTML = tabs.map(t => `
+        <button class="sub-tab ${state.activeReqTab === t.k ? 'active' : ''}" onclick="switchReqTab('${t.k}')">
+          <span>${t.label}</span>
+          ${t.count ? `<span class="count-green">(${t.count})</span>` : ''}
+          ${t.tag ? `<span class="metric-proto" style="font-size:10px; padding:1px 5px;">${t.tag}</span>` : ''}
+          ${t.dot ? `<span class="dot-green"></span>` : ''}
+        </button>`).join('');
+    }
+
+    function switchReqTab(tab) {
+      state.activeReqTab = tab;
+      renderReqTabsBar();
+      renderReqPane();
+    }
+
+    function renderWsComposer() {
+      const api = getActiveApi();
+      const pane = document.getElementById('wsComposerPane');
+      if (api.type !== 'ws') { pane.style.display = 'none'; return; }
+      pane.style.display = 'flex';
+      pane.innerHTML = `
+        <div class="sub-tabs" style="padding:0 10px;">
+          <span style="font-weight:600;">消息发送</span>
+          <select class="tb-btn" style="height:24px;" onchange="getActiveApi().wsDraftMode=this.value; markDirty()">
+            <option value="json" ${api.wsDraftMode === 'json' ? 'selected' : ''}>JSON</option>
+            <option value="text" ${api.wsDraftMode === 'text' ? 'selected' : ''}>Text</option>
+          </select>
+        </div>
+        <div style="flex:1; padding:8px; display:flex; flex-direction:column; min-height:0;">
+          <textarea class="code-area" style="flex:1; min-height:0; resize:none;" oninput="getActiveApi().wsDraft=this.value; markDirty()" placeholder="输入要发送的 WebSocket 消息内容...">${api.wsDraft || ''}</textarea>
+        </div>
+        <div style="padding:6px 10px; border-top:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center;">
+          <span class="mono" style="color:var(--text-muted); font-size:11px;">${(api.wsDraft || '').length} 字符</span>
+          <button class="send-main solo" style="height:28px; padding:0 14px; font-size:12px; opacity:${api.wsConnected ? 1 : 0.45};" onclick="sendWsMessage()">发送消息</button>
+        </div>`;
+    }
+
+    function sendWsMessage() {
+      const api = getActiveApi();
+      if (!api.wsConnected) { showToast('请先点击右上角「连接」建立 WebSocket 会话'); return; }
+      const msg = (api.wsDraft || '').trim();
+      if (!msg) { showToast('消息内容不能为空'); return; }
+      const nextSeq = (api.wsMessages?.length || 0) + 1;
+      const now = new Date().toTimeString().slice(0, 8);
+      api.wsMessages.push({ seq: nextSeq, dir: 'send', time: now, data: msg });
+      setTimeout(() => {
+        api.wsMessages.push({ seq: nextSeq + 1, dir: 'receive', time: now, data: `{"echo":true,"seq":${nextSeq},"payload":${JSON.stringify(msg)}}` });
+        renderResPane();
+      }, 150);
+      renderResPane();
+    }
+
+    function renderReqPane() {
+      const api = getActiveApi();
+      const el = document.getElementById('reqPaneBody');
+      const tab = state.activeReqTab;
+
+      if (tab === 'header' || tab === 'query' || tab === 'cookie' || tab === 'path') {
+        const labelMap = { header: 'Header', query: 'Query', cookie: 'Cookie', path: 'Path' };
+        const rows = tab === 'header' ? api.headers : tab === 'query' ? api.query : tab === 'path' ? (api.pathParams || []) : (api.cookies || []);
+
+        let protoAlert = '';
+        if (tab === 'header' && api.type === 'http' && api.protocol === 'http/2') {
+          protoAlert = `<div class="proto-warn-banner"><span>ℹ HTTP/2 (RFC 9113) 规范：发送时 Header 键名将自动小写，且逐跳头（Connection / Keep-Alive / Upgrade）自动忽略</span></div>`;
+        } else if (tab === 'header' && api.type === 'sse') {
+          protoAlert = `<div class="proto-warn-banner" style="background:var(--status-info-bg); color:var(--status-info); border-color:rgba(9,123,237,0.25);"><span>ℹ SSE 协议规范：自动携带 Accept: text/event-stream 与 Cache-Control: no-cache</span><button class="tb-btn" style="height:22px; font-size:11px;" onclick="insertSseLastEventId()">+ Last-Event-ID</button></div>`;
+        } else if (tab === 'header' && api.type === 'ws') {
+          protoAlert = `<div class="proto-warn-banner" style="background:var(--status-info-bg); color:var(--status-info); border-color:rgba(9,123,237,0.25);"><span>ℹ WebSocket 握手头（RFC 6455）：Sec-WebSocket-Key 与 Upgrade 由底层引擎自动生成</span></div>`;
+        }
+
+        const inherited = tab === 'header' ? computeInheritedHeaders(api) : (tab === 'query' ? [{ key: 'locale', value: 'zh-CN', type: 'String', required: false, source: '目录', overridden: false }] : []);
+        const publicSection = (tab === 'header' || tab === 'query') && inherited.length > 0 ? `
+          <div class="public-collapse">
+            <button class="public-toggle" onclick="state.publicExpanded=!state.publicExpanded; renderReqPane()">
+              <span>${state.publicExpanded ? '⌄' : '›'}</span>
+              <span>公共与协议系统参数 (${labelMap[tab]} · ${inherited.length})</span>
+            </button>
+            ${state.publicExpanded ? `
+              <div class="public-table">
+                ${inherited.map(item => `
+                  <div class="public-row ${item.overridden ? 'overridden-row' : ''}">
+                    <input type="checkbox" checked disabled />
+                    <span class="mono">${item.key}</span>
+                    <span style="color:var(--text-secondary)">${item.type} ${item.required ? '<span style="color:var(--status-warning)">*</span>' : ''}</span>
+                    <span class="mono" style="color:var(--text-secondary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${item.value}</span>
+                    <span class="source-pill ${item.hopByHop && api.protocol === 'http/2' ? 'warn' : item.source === '目录' ? 'folder' : item.source === 'Auth' ? 'auth' : item.source === '系统' ? 'system' : ''}">${item.hopByHop && api.protocol === 'http/2' ? 'H2忽略' : item.overridden ? '已覆盖' : item.source}</span>
+                  </div>`).join('')}
+              </div>` : ''}
+          </div>` : '';
+
+        const extraOptHtml = tab === 'query'
+          ? `<label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" ${api.queryAddEqual ? 'checked' : ''} onchange="getActiveApi().queryAddEqual=this.checked; markDirty()" /> 空值时自动添加 =</label>`
+          : tab === 'cookie'
+          ? `<label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" ${api.cookieEncode ? 'checked' : ''} onchange="getActiveApi().cookieEncode=this.checked; markDirty()" /> 发送时对 Cookie 值 URL 编码</label>`
+          : tab === 'path'
+          ? `<span style="font-size:11px; color:var(--text-muted);">自动从 URL 中的 :param / {param} 提取同步</span>`
+          : '';
+
+        el.innerHTML = protoAlert + publicSection + `
+          <div class="table-toolbar">
+            <div>${extraOptHtml}</div>
+            <div class="table-tools-right">
+              ${tab !== 'path' ? `<button class="tb-btn" style="height:24px; font-size:11px;" onclick="openModal('batchEditModal')">批量编辑</button>` : ''}
+              <button class="tb-btn" style="height:24px; font-size:11px;" onclick="toggleDropdown('colMenu', event)">展示列 ▾</button>
+              <div id="colMenu" class="dropdown-menu" style="display:none; top:28px; right:0;">
+                <label class="dropdown-item"><input type="checkbox" ${state.showTypeCol ? 'checked' : ''} onchange="state.showTypeCol=this.checked; renderReqPane()" /> 参数类型/必填</label>
+                <label class="dropdown-item"><input type="checkbox" ${state.showDescCol ? 'checked' : ''} onchange="state.showDescCol=this.checked; renderReqPane()" /> 参数描述</label>
+              </div>
+            </div>
+          </div>
+          ${rows.length === 0 && tab === 'path'
+            ? `<div style="padding:18px; text-align:center; color:var(--text-muted); border:1px dashed var(--border-color); border-radius:4px;">当前 URL 未包含路径变量（如 <span class="mono">/users/:id</span> 或 <span class="mono">/orders/{orderId}</span>）</div>`
+            : `<table class="kv-table">
+                <thead>
+                  <tr>
+                    <th style="width:36px; text-align:center;">✓</th>
+                    <th style="width:28%">参数名</th>
+                    <th style="width:${state.showDescCol ? '38%' : 'auto'}">参数值</th>
+                    ${state.showDescCol ? '<th>描述</th>' : ''}
+                  </tr>
+                </thead>
+                <tbody>
+                  ${rows.map((r, i) => `
+                    <tr>
+                      <td style="text-align:center;"><input type="checkbox" ${r.checked ? 'checked' : ''} onchange="toggleKvCheck('${tab}', ${i}, this.checked)" /></td>
+                      <td><input class="kv-input mono" ${tab === 'path' ? 'readonly' : ''} placeholder="参数名" value="${r.key}" oninput="updateKv('${tab}', ${i}, 'key', this.value)" /></td>
+                      <td>
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                          <input class="kv-input mono" placeholder="参数值，支持 {{变量}}" value="${r.value}" oninput="updateKv('${tab}', ${i}, 'value', this.value)" />
+                          ${state.showTypeCol && tab !== 'header' ? `<select class="tb-btn" style="height:22px; padding:0 4px; font-size:11px;" onchange="updateKv('${tab}', ${i}, 'type', this.value)">${['string','integer','number','boolean','array'].map(tp => `<option value="${tp}" ${(r.type||'string')===tp?'selected':''}>${tp}</option>`).join('')}</select>` : ''}
+                          ${state.showTypeCol && tab === 'header' ? `<span style="color:var(--status-warning); font-size:11px; white-space:nowrap;">string ${r.required ? '*' : ''}</span>` : ''}
+                        </div>
+                      </td>
+                      ${state.showDescCol ? `<td><input class="kv-input" placeholder="描述" value="${r.desc || ''}" oninput="updateKv('${tab}', ${i}, 'desc', this.value)" /></td>` : ''}
+                    </tr>`).join('')}
+                </tbody>
+              </table>`}
+          ${tab !== 'path' ? `<button class="tb-btn" style="margin-top:8px;" onclick="addKvRow('${tab}')">+ 添加参数</button>` : ''}`;
+      } else if (tab === 'body') {
+        const modes = ['none', 'form-data', 'urlencoded', 'raw', 'binary', 'msgpack'];
+        const methodWarn = ((api.type === 'http' && (api.method === 'GET' || api.method === 'HEAD')) || (api.type === 'sse' && api.method === 'GET')) && api.bodyMode !== 'none'
+          ? `<div class="proto-warn-banner"><span>⚠ 协议规范提示：${api.method} 请求在标准 HTTP/SSE 规范中通常不携带 Body 载荷</span></div>`
+          : '';
+        let bodyEditor = '';
+        if (api.bodyMode === 'none') {
+          bodyEditor = `<div class="empty-state"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.5"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg><div>当前请求未包含 Body</div></div>`;
+        } else if (api.bodyMode === 'form-data' || api.bodyMode === 'urlencoded') {
+          const isForm = api.bodyMode === 'form-data';
+          const list = isForm ? (api.formData || []) : (api.urlencoded || []);
+          bodyEditor = `
+            <table class="kv-table">
+              <thead><tr><th style="width:34px;">✓</th><th>参数名</th>${isForm ? '<th style="width:82px;">类型</th>' : ''}<th>参数值</th>${isForm ? '<th style="width:130px;">Content-Type</th>' : ''}<th>描述</th></tr></thead>
+              <tbody>
+                ${list.map((f, i) => `
+                  <tr>
+                    <td style="text-align:center;"><input type="checkbox" ${f.checked ? 'checked' : ''} /></td>
+                    <td><input class="kv-input mono" value="${f.key}" placeholder="字段名" oninput="updateBodyKv('${api.bodyMode}', ${i}, 'key', this.value)" /></td>
+                    ${isForm ? `<td><select class="tb-btn" style="height:22px; width:100%;" onchange="updateBodyKv('form-data', ${i}, 'type', this.value)"><option value="text" ${f.type==='text'?'selected':''}>Text</option><option value="file" ${f.type==='file'?'selected':''}>File</option></select></td>` : ''}
+                    <td>${isForm && f.type === 'file' ? `<button class="tb-btn" style="height:24px;" onclick="showToast('选择本地文件上传')">📎 ${f.fileName || '选择文件'}</button>` : `<input class="kv-input mono" value="${f.value || ''}" placeholder="值" oninput="updateBodyKv('${api.bodyMode}', ${i}, 'value', this.value)" />`}</td>
+                    ${isForm ? `<td><input class="kv-input mono" value="${f.contentType || '自动'}" /></td>` : ''}
+                    <td><input class="kv-input" value="${f.desc || ''}" placeholder="描述" /></td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+            <button class="tb-btn" style="margin-top:8px;" onclick="addBodyKv('${api.bodyMode}')">+ 添加表单字段</button>`;
+        } else if (api.bodyMode === 'binary') {
+          bodyEditor = `<div class="drop-zone" onclick="getActiveApi().binaryFile='payload.bin'; markDirty(); renderReqPane()">📦 ${api.binaryFile ? '已选择二进制文件：<span class="mono">' + api.binaryFile + '</span>' : '点击选择要作为 application/octet-stream 发送的本地二进制文件'}</div>`;
+        } else {
+          const isRaw = api.bodyMode === 'raw';
+          bodyEditor = `
+            ${isRaw ? `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <div style="display:flex; gap:6px; align-items:center;">
+                <select class="tb-btn" style="height:26px;" onchange="getActiveApi().rawType=this.value; markDirty(); renderReqPane()">
+                  <option value="json" ${(api.rawType||'json')==='json'?'selected':''}>JSON</option>
+                  <option value="xml" ${api.rawType==='xml'?'selected':''}>XML</option>
+                  <option value="text" ${api.rawType==='text'?'selected':''}>Text</option>
+                </select>
+                <button class="tb-btn" style="height:26px;" onclick="beautifyBodyJson()">✨ 美化格式化</button>
+              </div>
+              <button class="tb-btn" style="height:26px;" onclick="showToast('打开结构化可视化字段编辑弹窗 (VisualFieldModal)')">可视化字段编辑</button>
+            </div>` : `<div style="margin-bottom:6px; color:var(--text-muted); font-size:11px;">MessagePack 模式：输入 JSON 文本，发送时自动通过 @msgpack/msgpack 编码为二进制载荷</div>`}
+            <textarea class="code-area" oninput="updateBodyRaw(this.value)">${api.bodyRaw || '{\n  "key": "value"\n}'}</textarea>`;
+        }
+
+        el.innerHTML = methodWarn + `
+          <div class="body-modes">
+            ${modes.map(m => `<label class="radio-chip ${api.bodyMode === m ? 'active' : ''}" onclick="setBodyMode('${m}')"><input type="radio" name="bmode" ${api.bodyMode === m ? 'checked' : ''} /> ${m}</label>`).join('')}
+          </div>` + bodyEditor;
+      } else if (tab === 'protocols') {
+        el.innerHTML = `
+          <div style="font-weight:600; margin-bottom:6px;">Sec-WebSocket-Protocol 子协议列表</div>
+          <p style="color:var(--text-secondary); margin-bottom:8px;">多个子协议请使用英文逗号分隔，握手时自动写入请求头（符合 RFC 6455）。</p>
+          <input class="tb-btn mono" style="width:100%; height:34px;" value="${api.wsProtocols || ''}" placeholder="例如：graphql-transport-ws, v1.proto" oninput="getActiveApi().wsProtocols=this.value; markDirty()" />`;
+      } else if (tab === 'heartbeat') {
+        const hb = api.wsHeartbeat || { enabled: false, interval: 30, message: 'ping' };
+        el.innerHTML = `
+          <label style="display:flex; align-items:center; gap:8px; font-weight:600; margin-bottom:12px; cursor:pointer;">
+            <input type="checkbox" ${hb.enabled ? 'checked' : ''} onchange="getActiveApi().wsHeartbeat.enabled=this.checked; markDirty(); renderReqTabsBar(); renderReqPane()" />
+            启用定时心跳保活包 (Heartbeat Ping)
+          </label>
+          <div style="display:flex; flex-direction:column; gap:10px; opacity:${hb.enabled ? 1 : 0.5};">
+            <div style="display:flex; align-items:center; gap:10px;"><span style="width:110px;">发送间隔 (秒)：</span><input type="number" min="1" max="3600" class="tb-btn mono" style="width:100px;" value="${hb.interval}" oninput="getActiveApi().wsHeartbeat.interval=Number(this.value)||1; markDirty()" /></div>
+            <div style="display:flex; align-items:center; gap:10px;"><span style="width:110px;">心跳载荷：</span><input class="tb-btn mono" style="flex:1;" value="${hb.message}" oninput="getActiveApi().wsHeartbeat.message=this.value; markDirty()" /></div>
+          </div>`;
+      } else if (tab === 'auth') {
+        const auth = api.auth || { type: 'none', token: '', user: '', pass: '', key: 'X-API-Key', val: '', in: 'header' };
+        let authBody = '';
+        if (auth.type === 'bearer') authBody = `<input class="tb-btn mono" style="width:100%; height:34px;" value="${auth.token || ''}" placeholder="输入 Bearer Token 或 {{token}}" oninput="getActiveApi().auth.token=this.value; markDirty()" />`;
+        else if (auth.type === 'basic') authBody = `<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;"><input class="tb-btn mono" style="height:34px;" value="${auth.user || ''}" placeholder="Username" oninput="getActiveApi().auth.user=this.value; markDirty()" /><input class="tb-btn mono" style="height:34px;" value="${auth.pass || ''}" placeholder="Password" oninput="getActiveApi().auth.pass=this.value; markDirty()" /></div>`;
+        else if (auth.type === 'apikey') authBody = `<div style="display:grid; grid-template-columns:1fr 1fr 120px; gap:8px;"><input class="tb-btn mono" style="height:34px;" value="${auth.key || ''}" placeholder="Key" oninput="getActiveApi().auth.key=this.value; markDirty()" /><input class="tb-btn mono" style="height:34px;" value="${auth.val || ''}" placeholder="Value" oninput="getActiveApi().auth.val=this.value; markDirty()" /><select class="tb-btn" style="height:34px;" onchange="getActiveApi().auth.in=this.value; markDirty()"><option value="header" ${auth.in==='header'?'selected':''}>Header</option><option value="query" ${auth.in==='query'?'selected':''}>Query</option></select></div>`;
+        else authBody = `<div style="color:var(--text-muted);">${auth.type === 'inherit' ? '继承上级目录 / 项目默认鉴权配置' : '当前请求不附加鉴权凭证'}</div>`;
+
+        el.innerHTML = `
+          <div style="display:flex; gap:10px; align-items:center; margin-bottom:10px;">
+            <span style="font-weight:600;">认证类型：</span>
+            <select class="tb-btn" style="height:30px;" onchange="getActiveApi().auth.type=this.value; markDirty(); renderReqTabsBar(); renderReqPane()">
+              <option value="inherit" ${auth.type==='inherit'?'selected':''}>继承父级目录 (inherit)</option>
+              <option value="none" ${auth.type==='none'?'selected':''}>无认证 (none)</option>
+              <option value="bearer" ${auth.type==='bearer'?'selected':''}>Bearer Token</option>
+              <option value="basic" ${auth.type==='basic'?'selected':''}>Basic Auth</option>
+              <option value="apikey" ${auth.type==='apikey'?'selected':''}>API Key (Header / Query)</option>
+            </select>
+          </div>` + authBody;
+      } else {
+        const isPre = tab === 'pre';
+        el.innerHTML = `<textarea class="code-area">${isPre
+          ? '// Pre-request Script\nap.environment.set("timestamp", Date.now());'
+          : '// Post-response Tests\nap.test("状态码 200", () => ap.expect(response.code).to.eql(200));'}</textarea>`;
+      }
+    }
+
+    function insertSseLastEventId() {
+      const api = getActiveApi();
+      api.headers.push({ checked: true, key: 'Last-Event-ID', value: '{{lastEventId}}', desc: 'SSE 断线续传游标', type: 'string', required: false });
+      markDirty();
+      renderReqTabsBar();
+      renderReqPane();
+      showToast('已插入 Last-Event-ID 请求头');
+    }
+
+    function beautifyBodyJson() {
+      const api = getActiveApi();
+      try {
+        api.bodyRaw = JSON.stringify(JSON.parse(api.bodyRaw || '{}'), null, 2);
+        renderReqPane();
+        showToast('JSON 已格式化');
+      } catch { showToast('当前内容不是合法 JSON'); }
+    }
+
+    function switchResTab(tab) {
+      state.activeResTab = tab;
+      renderResPane();
+    }
+
+    function renderResPane() {
+      const api = getActiveApi();
+      const tabListEl = document.getElementById('resTabList');
+      const metricsEl = document.getElementById('responseMetrics');
+      const container = document.getElementById('resContainer');
+
+      if (api.type === 'ws') {
+        const msgs = (api.wsMessages || []).filter(m => !api.wsDirFilter || api.wsDirFilter === 'all' || m.dir === api.wsDirFilter);
+        tabListEl.innerHTML = `<button class="sub-tab active">实时消息流 (${api.wsMessages?.length || 0})</button>`;
+        metricsEl.style.display = 'flex';
+        metricsEl.innerHTML = `
+          <span class="metric-200-pill">${api.wsConnected ? '已连接' : '未连接'}</span>
+          <select class="tb-btn" style="height:24px;" onchange="getActiveApi().wsDirFilter=this.value; renderResPane()">
+            <option value="all" ${api.wsDirFilter==='all'?'selected':''}>全部方向</option>
+            <option value="send" ${api.wsDirFilter==='send'?'selected':''}>仅发送 ↑</option>
+            <option value="receive" ${api.wsDirFilter==='receive'?'selected':''}>仅接收 ↓</option>
+            <option value="system" ${api.wsDirFilter==='system'?'selected':''}>系统事件</option>
+          </select>
+          <button class="tb-btn" style="height:24px;" onclick="getActiveApi().wsMessages=[]; renderResPane()">清空</button>`;
+        container.innerHTML = `<div style="flex:1; overflow-y:auto;">
+          ${msgs.length === 0 ? `<div class="empty-state"><div>点击「连接」并在右上角发送 WebSocket 消息</div></div>` : msgs.map(m => `
+            <div class="ws-msg-row">
+              <span style="color:var(--text-muted); width:34px;">#${m.seq}</span>
+              <span class="${m.dir==='send'?'ws-dir-send':m.dir==='receive'?'ws-dir-recv':'ws-dir-sys'}" style="width:52px;">${m.dir==='send'?'↑ 发送':m.dir==='receive'?'↓ 接收':'• 系统'}</span>
+              <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${m.data}</span>
+              <span style="color:var(--text-muted);">${m.time}</span>
+            </div>`).join('')}
+        </div>`;
+        return;
+      }
+
+      const headerCount = api.hasResponse ? '<span class="count-green">(4)</span>' : '';
+      const actualDot = api.hasResponse ? '<span class="dot-green"></span>' : '';
+      const tabs = [
+        { k: 'body', label: '实时响应' },
+        { k: 'headers', label: '响应头 ' + headerCount },
+        { k: 'cookies', label: 'Cookie' },
+        { k: 'actual', label: '实际请求 ' + actualDot },
+        { k: 'console', label: '控制台' }
+      ];
+      tabListEl.innerHTML = tabs.map(t => `<button class="sub-tab ${state.activeResTab === t.k ? 'active' : ''}" onclick="switchResTab('${t.k}')">${t.label}</button>`).join('');
+
+      if (!api.hasResponse) {
+        metricsEl.style.display = 'none';
+        container.innerHTML = `<div class="pane-body"><div class="empty-state">
+          <svg width="56" height="56" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.45"><path d="M38 14c8 2 14 8 16 16-8 6-18 10-28 10-2-10 2-20 12-26Z"/><circle cx="38" cy="26" r="4"/><path d="M22 30l-8 4 6 6m8 6-4 8-6-6"/><ellipse cx="32" cy="48" rx="18" ry="6" stroke-dasharray="4 3"/></svg>
+          <div>请输入url点击发送按钮获取响应结果</div>
+        </div></div>`;
+        return;
+      }
+
+      if (api.type === 'sse' && state.activeResTab === 'body') {
+        metricsEl.style.display = 'none';
+        const events = api.sseEvents || [];
+        const sel = events[state.selectedSseIndex] || events[0];
+        const rightJson = sel ? JSON.stringify(sel.data, null, 2) : '';
+        const aggText = events.map(ev => JSON.stringify(ev.data)).join('\n');
+        const lines = (state.sseViewMode === 'stream' ? rightJson : aggText).split('\n');
+
+        container.innerHTML = `
+          <div class="sse-split">
+            <div class="sse-left ${state.sseLeftCollapsed ? 'collapsed' : ''}">
+              <div class="sse-banner">
+                <span><span style="color:var(--status-success)">✓</span> 调用发起: ${api.url}</span>
+                <span class="mono" style="color:var(--text-muted)">16:38:57</span>
+              </div>
+              ${events.map((ev, idx) => `
+                <div class="sse-row ${idx === state.selectedSseIndex ? 'active' : ''}" onclick="state.selectedSseIndex=${idx}; renderResPane()">
+                  <span style="color:var(--status-info)">↓</span>
+                  <span class="sse-tag">${ev.event}</span>
+                  <span class="sse-preview-text">${JSON.stringify(ev.data)}</span>
+                  <span style="color:var(--text-muted)">${ev.time}</span>
+                </div>`).join('')}
+            </div>
+            <button class="sse-divider-btn ${state.sseLeftCollapsed ? 'collapsed' : ''}" onclick="state.sseLeftCollapsed=!state.sseLeftCollapsed; renderResPane()" title="展开/收起事件列表">${state.sseLeftCollapsed ? '›' : '‹'}</button>
+            <div class="sse-right">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <div class="seg-tabs">
+                  <button class="seg-btn ${state.sseViewMode === 'stream' ? 'active' : ''}" onclick="state.sseViewMode='stream'; renderResPane()">事件流</button>
+                  <button class="seg-btn ${state.sseViewMode === 'aggregate' ? 'active' : ''}" onclick="state.sseViewMode='aggregate'; renderResPane()">消息聚合</button>
+                </div>
+                <div style="display:flex; gap:6px;">
+                  <select class="tb-btn" style="height:24px;"><option>JSON</option><option>Text</option></select>
+                  <select class="tb-btn" style="height:24px;"><option>UTF-8</option></select>
+                  <button class="tb-btn" style="height:24px;" onclick="showToast('已复制载荷')">复制</button>
+                </div>
+              </div>
+              <div class="code-viewer-box" style="flex:1;">
+                ${lines.map((l, i) => `<div class="code-line"><span class="ln">${i + 1}</span><span>${l}</span></div>`).join('')}
+              </div>
+            </div>
+          </div>`;
+        return;
+      }
+
+      metricsEl.style.display = 'flex';
+      metricsEl.innerHTML = `<span class="metric-200-pill">200</span><span>· 43ms · 150B ·</span><span class="metric-proto">${api.protocol.toUpperCase()}</span>`;
+      const fullUrl = (state.preUrl || '') + (api.url || '/item/list');
+
+      if (state.activeResTab === 'body') {
+        const jsonLines = ['[', '  {', '    "name": "张三",', '    "id": 123', '  }', ']'];
+        container.innerHTML = `<div class="pane-body">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <div style="display:flex; gap:6px; align-items:center;">
+              <div class="seg-tabs">
+                <button class="seg-btn active">美化</button>
+                <button class="seg-btn">原生</button>
+                <button class="seg-btn">预览</button>
+              </div>
+              <select class="tb-btn" style="height:26px;"><option>JSON</option><option>XML</option><option>HTML</option></select>
+              <select class="tb-btn" style="height:26px;"><option>UTF-8</option><option>GBK</option></select>
+              <button class="icon-btn-sm" title="复制" onclick="showToast('已复制响应内容')">📋</button>
+            </div>
+          </div>
+          <div class="code-viewer-box">${jsonLines.map((l, i) => `<div class="code-line"><span class="ln">${i + 1}</span><span>${l}</span></div>`).join('')}</div>
+        </div>`;
+      } else if (state.activeResTab === 'headers') {
+        container.innerHTML = `<div class="pane-body"><table class="kv-table mono"><thead><tr><th>Header Name</th><th>Value</th></tr></thead><tbody><tr><td>content-type</td><td>application/json; charset=utf-8</td></tr><tr><td>x-protocol</td><td>${api.protocol}</td></tr><tr><td>date</td><td>Sat, 28 Nov 2026 08:42:00 GMT</td></tr><tr><td>connection</td><td>keep-alive</td></tr></tbody></table></div>`;
+      } else if (state.activeResTab === 'cookies') {
+        container.innerHTML = `<div class="pane-body"><table class="kv-table mono"><thead><tr><th>Name</th><th>Value</th><th>Path</th><th>HttpOnly</th></tr></thead><tbody><tr><td>sid</td><td>demo_991a</td><td>/</td><td>true</td></tr></tbody></table></div>`;
+      } else if (state.activeResTab === 'actual') {
+        container.innerHTML = `<div class="pane-body"><div style="border:1px solid var(--border-color); border-radius:4px; padding:12px; line-height:1.8;" class="mono">
+          <div><b>Request:</b> ${api.method} ${fullUrl} (${api.protocol.toUpperCase()})</div>
+          <div><b>User-Agent:</b> mypostRuntime/2.0.0</div>
+          <div><b>Accept:</b> */*</div>
+        </div></div>`;
+      } else {
+        container.innerHTML = `<div class="pane-body"><div style="border:1px solid var(--border-color); border-radius:4px; padding:12px; line-height:1.8;" class="mono">
+          <div>[16:42:01] [REQ] ${api.method} ${fullUrl} (${api.protocol})</div>
+          <div style="color:var(--status-success);">[16:42:01] [RES] 200 OK · 43 ms · 150 B</div>
+        </div></div>`;
+      }
+    }
+
+    function triggerSend(andSave) {
+      closeAllDropdowns();
+      const api = getActiveApi();
+      if (api.type === 'sse') {
+        api.sseConnected = !api.sseConnected;
+        api.hasResponse = true;
+        showToast(api.sseConnected ? 'SSE 流式连接已建立' : '已关闭 SSE 连接');
+        renderWorkbench();
+        return;
+      }
+      if (api.type === 'ws') {
+        if (!/^wss?:\/\//i.test(api.url || '')) { showToast('WebSocket 地址必须以 ws:// 或 wss:// 开头'); return; }
+        api.wsConnected = !api.wsConnected;
+        api.wsMessages = api.wsMessages || [];
+        api.wsMessages.push({ seq: api.wsMessages.length + 1, dir: 'system', time: new Date().toTimeString().slice(0, 8), data: api.wsConnected ? `已连接 ${api.url}` : '已断开连接' });
+        showToast(api.wsConnected ? 'WebSocket 连接成功' : '已断开 WebSocket');
+        renderWorkbench();
+        return;
+      }
+      if (state.sending) { state.sending = false; showToast('已取消请求'); renderWorkbench(); return; }
+      state.sending = true;
+      renderWorkbench();
+      setTimeout(() => {
+        state.sending = false;
+        api.hasResponse = true;
+        if (andSave) api.dirty = false;
+        renderTabs();
+        renderWorkbench();
+        showToast(andSave ? `请求完成并已保存 (${api.protocol.toUpperCase()})` : `请求完成 (${api.protocol.toUpperCase()})`);
+      }, 340);
+    }
+
+    function saveCurrentApi() { closeAllDropdowns(); const api = getActiveApi(); api.dirty = false; renderTabs(); renderWorkbench(); showToast(`已保存「${api.name}」`); }
+    function markDirty() { const api = getActiveApi(); api.dirty = true; renderTabs(); document.getElementById('saveGroup').classList.add('dirty'); document.getElementById('saveBtnDot').style.display = 'inline-block'; }
+    function updateCurrentApiName(v) { const api = getActiveApi(); api.name = v || '未命名接口'; api.dirty = true; renderTabs(); renderTree(); document.getElementById('saveGroup').classList.add('dirty'); document.getElementById('saveBtnDot').style.display = 'inline-block'; }
+    function updateMethod(v) { getActiveApi().method = v; getActiveApi().dirty = true; renderAll(); }
+    function updateUrl(v) {
+      const api = getActiveApi();
+      api.url = v;
+      const keys = extractPathKeys(v);
+      const old = api.pathParams || [];
+      api.pathParams = keys.map(k => old.find(p => p.key === k) || { checked: true, key: k, value: '', desc: '', type: 'string', required: true });
+      markDirty();
+      renderReqTabsBar();
+      if (state.activeReqTab === 'path') renderReqPane();
+      if (state.codeDrawerOpen) renderCodeSnippet();
+    }
+    function updateProtocol(v) { getActiveApi().protocol = v; markDirty(); if (state.activeReqTab === 'header') renderReqPane(); if (state.codeDrawerOpen) renderCodeSnippet(); showToast(`协议已切换为 ${v.toUpperCase()}`); }
+    function getKvList(tab) {
+      const api = getActiveApi();
+      if (tab === 'header') return api.headers;
+      if (tab === 'query') return api.query;
+      if (tab === 'path') return api.pathParams || (api.pathParams = []);
+      return api.cookies || (api.cookies = []);
+    }
+    function toggleKvCheck(tab, idx, val) { getKvList(tab)[idx].checked = val; markDirty(); renderReqTabsBar(); }
+    function updateKv(tab, idx, f, v) { getKvList(tab)[idx][f] = v; markDirty(); renderReqTabsBar(); }
+    function addKvRow(tab) { getKvList(tab).push({ checked: true, key: '', value: '', desc: '', type: 'string', required: false }); renderReqPane(); markDirty(); }
+    function updateBodyKv(mode, idx, f, v) { const api = getActiveApi(); const list = mode === 'form-data' ? api.formData : api.urlencoded; list[idx][f] = v; markDirty(); if (f === 'type') renderReqPane(); }
+    function addBodyKv(mode) { const api = getActiveApi(); const list = mode === 'form-data' ? api.formData : api.urlencoded; list.push({ checked: true, key: '', value: '', type: 'text', contentType: '自动', desc: '' }); markDirty(); renderReqPane(); }
+    function setBodyMode(m) { getActiveApi().bodyMode = m; markDirty(); renderReqTabsBar(); renderReqPane(); }
+    function updateBodyRaw(v) { getActiveApi().bodyRaw = v; markDirty(); }
+
+    function applyBatchEdit() {
+      const lines = document.getElementById('batchEditText').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = lines.map(l => {
+        const idx = l.indexOf(':');
+        return { checked: true, key: idx > -1 ? l.slice(0, idx).trim() : l, value: idx > -1 ? l.slice(idx + 1).trim() : '', desc: '', type: 'string', required: false };
+      });
+      const api = getActiveApi();
+      if (state.activeReqTab === 'header') api.headers = parsed;
+      else if (state.activeReqTab === 'cookie') api.cookies = parsed;
+      else api.query = parsed;
+      closeModal('batchEditModal');
+      markDirty();
+      renderReqTabsBar();
+      renderReqPane();
+      showToast(`已批量导入 ${parsed.length} 条参数`);
+    }
+
+    /* Unified Environment & Globals Modal (Screenshots 1,2,3) */
+    function openEnvUnifiedModal(tab) {
+      closeAllDropdowns();
+      state.envModalTab = tab || 'env-default';
+      document.getElementById('envUnifiedModal').classList.remove('hidden');
+      renderEnvUnifiedModal();
+    }
+    function switchEnvModalTab(tab) { state.envModalTab = tab; renderEnvUnifiedModal(); }
+    function addEnvInModal() {
+      const id = 'env-' + Date.now();
+      state.envs.push({ id, name: '新环境', services: [{ name: '默认服务', url: 'http://127.0.0.1:8080', isDefault: true }], vars: [] });
+      state.envModalTab = id;
+      renderEnvUnifiedModal();
+    }
+    function renderEnvUnifiedModal() {
+      document.getElementById('envNavCookie').classList.toggle('active', state.envModalTab === 'globals-cookie');
+      document.getElementById('envNavParams').classList.toggle('active', state.envModalTab === 'globals-params');
+      document.getElementById('envNavVars').classList.toggle('active', state.envModalTab === 'globals-vars');
+
+      document.getElementById('envSidebarList').innerHTML = state.envs.map(e => `
+        <button class="env-nav-item ${state.envModalTab === e.id ? 'active' : ''}" onclick="switchEnvModalTab('${e.id}')">
+          <span class="env-badge">${e.name.slice(0,1)}</span><span>${e.name}</span>
+        </button>`).join('');
+
+      const titleEl = document.getElementById('envModalTitle');
+      const bodyEl = document.getElementById('envModalBody');
+
+      if (state.envModalTab === 'globals-cookie') {
+        titleEl.textContent = 'Cookie管理器';
+        bodyEl.innerHTML = `
+          <div class="env-tip-banner">启用后发送请求时会自动携带对应域名下的 Cookie，并支持保存服务端 Set-Cookie。</div>
+          <div style="display:flex; justify-content:flex-end;"><button class="tb-btn" onclick="showToast('添加域名规则')">+ 添加域名</button></div>
+          <table class="kv-table mono"><thead><tr><th>域名</th><th>Cookie 键值对</th></tr></thead><tbody><tr><td>127.0.0.1</td><td>session_id=abc123; Path=/</td></tr></tbody></table>`;
+      } else if (state.envModalTab === 'globals-params') {
+        titleEl.textContent = '全局参数';
+        const subTabs = ['Header', 'Body', 'Query', '认证', 'Cookie', '预执行操作', '后执行操作'];
+        bodyEl.innerHTML = `
+          <div class="env-tip-banner">设置全局请求参数（针对当前项目有效），支持使用全局/环境变量，发送请求时当前项目下接口自动携带参数，全局 Body 参数仅当格式为 formdata、urlencode 时生效。</div>
+          <div class="sub-tab-list" style="height:32px; border-bottom:1px solid var(--border-color);">
+            ${subTabs.map(t => `<button class="sub-tab ${state.globalParamSubTab === t ? 'active' : ''}" onclick="state.globalParamSubTab='${t}'; renderEnvUnifiedModal()">${t}</button>`).join('')}
+          </div>
+          <div style="color:var(--text-secondary); font-weight:600;">⌄ 系统 (${state.globalParamSubTab})</div>
+          <table class="kv-table"><thead><tr><th style="width:34px;">✓</th><th>参数名</th><th>参数值</th><th>描述</th></tr></thead><tbody>
+            <tr><td style="text-align:center;"><input type="checkbox" checked /></td><td><input class="kv-input mono" placeholder="参数名" /></td><td><input class="kv-input mono" placeholder="参数值" /></td><td><input class="kv-input" placeholder="描述" /></td></tr>
+          </tbody></table>`;
+      } else if (state.envModalTab === 'globals-vars') {
+        titleEl.textContent = '全局变量';
+        bodyEl.innerHTML = `
+          <div class="env-tip-banner">全局变量跟环境变量作用域不同。全局变量不受当前环境的影响，只要是在同一个项目下，该变量都会生效。环境变量和全局变量的调用方法都是一样的 {{变量名}}</div>
+          <div class="search-box" style="flex:none;"><span style="color:var(--text-muted)">🔍</span><input placeholder="搜索变量名、描述" /></div>
+          <table class="kv-table"><thead><tr><th>变量名</th><th>变量值</th><th>描述</th></tr></thead><tbody>
+            ${state.globalVars.map(v => `<tr><td><input class="kv-input mono" value="${v.key}" /></td><td><input class="kv-input mono" value="${v.value}" /></td><td><input class="kv-input" value="${v.desc}" /></td></tr>`).join('')}
+          </tbody></table>`;
+      } else {
+        const env = state.envs.find(e => e.id === state.envModalTab) || state.envs[0];
+        titleEl.textContent = '环境设置';
+        bodyEl.innerHTML = `
+          <div class="env-tip-banner">您可以在请求参数或者接口URL中引用环境变量，引用方法：{{ 变量名 }}</div>
+          <div><div style="font-weight:600; margin-bottom:6px;">环境名称</div><input class="tb-btn" style="width:100%; height:34px;" value="${env.name}" /></div>
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <span style="font-weight:600;">服务（前置URL）</span>
+              <button class="tb-btn-ghost" style="color:var(--status-success); font-weight:600;" onclick="showToast('已新增服务前置 URL')">+ 添加服务</button>
+            </div>
+            <table class="kv-table"><thead><tr><th>服务名</th><th>前置URL</th></tr></thead><tbody>
+              ${env.services.map(s => `<tr><td>${s.name} <span class="source-pill" style="margin-left:6px;">默认</span></td><td class="mono">${s.url}</td></tr>`).join('')}
+            </tbody></table>
+          </div>
+          <div>
+            <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
+              <span style="font-weight:600;">环境变量</span>
+              <div class="search-box" style="max-width:220px; height:26px;"><span style="color:var(--text-muted)">🔍</span><input placeholder="搜索变量名、描述" /></div>
+            </div>
+            <table class="kv-table"><thead><tr><th>变量名</th><th>变量值</th><th>描述</th></tr></thead><tbody>
+              ${env.vars.map(v => `<tr><td><input class="kv-input mono" value="${v.key}" /></td><td><input class="kv-input mono" value="${v.value}" /></td><td><input class="kv-input" value="${v.desc}" /></td></tr>`).join('')}
+            </tbody></table>
+          </div>`;
+      }
+    }
+
+    function toggleCodeDrawer() {
+      state.codeDrawerOpen = !state.codeDrawerOpen;
+      document.getElementById('codeDrawer').classList.toggle('hidden', !state.codeDrawerOpen);
+      document.getElementById('codeDrawerBtn').classList.toggle('active', state.codeDrawerOpen);
+      if (state.codeDrawerOpen) renderCodeSnippet();
+    }
+    function renderCodeSnippet() {
+      const api = getActiveApi();
+      const lang = document.getElementById('codeLangSelect').value;
+      const isWs = api.type === 'ws';
+      const url = isWs ? (api.url || 'ws://127.0.0.1:8000/ws/chat') : ((state.preUrl || '') + (api.url || '/item/list'));
+      const h2Flag = api.protocol === 'http/2' ? ' --http2' : '';
+      const sseFlag = api.type === 'sse' ? ' -N -H "Accept: text/event-stream"' : '';
+      const map = isWs ? {
+        curl: `# RFC 6455 WebSocket 握手\ncurl -i -N -H "Connection: Upgrade" -H "Upgrade: websocket" "${url.replace(/^ws/i, 'http')}"`,
+        fetch: `const ws = new WebSocket("${url}"${api.wsProtocols ? `, [${api.wsProtocols.split(',').map(s=>`"${s.trim()}"`).join(', ')}]` : ''});\nws.onmessage = (e) => console.log(e.data);`,
+        axios: `// Browser / Node WebSocket\nconst ws = new WebSocket("${url}");`,
+        python: `import websockets, asyncio\nasync def run():\n    async with websockets.connect("${url}") as ws:\n        await ws.send('ping')`
+      } : {
+        curl: `curl${h2Flag}${sseFlag} -X ${api.method} "${url}"`,
+        fetch: `fetch("${url}", { method: "${api.method}" });`,
+        axios: `axios({ method: "${api.method}", url: "${url}" });`,
+        python: `import requests\nrequests.request("${api.method}", "${url}"${api.type === 'sse' ? ', stream=True' : ''})`
+      };
+      document.getElementById('codeOutput').value = map[lang];
+    }
+
+    function filterDocs(type, btn) { state.docsFilter = type; document.querySelectorAll('#docsFilterTabs .sub-tab').forEach(b => b.classList.remove('active')); btn.classList.add('active'); renderDocsList(); }
+    function renderDocsList() {
+      const q = (document.getElementById('shareSearchInput').value || '').trim().toLowerCase();
+      const list = state.shares.filter(s => (state.docsFilter === 'all' || s.type === state.docsFilter) && (!q || s.title.toLowerCase().includes(q)));
+      document.getElementById('docsListBody').innerHTML = list.map(s => `
+        <div class="share-row">
+          <div>
+            <div style="font-weight:600; margin-bottom:3px;">${s.title} ${s.pwd ? '<span class="metric-proto">🔒 密码保护</span>' : ''}</div>
+            <div class="mono" style="color:var(--text-secondary); font-size:11px;">${s.url}</div>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button class="tb-btn" onclick="showToast('已在浏览器打开')">打开链接</button>
+            <button class="tb-btn" onclick="showToast('已复制分享链接')">复制链接</button>
+            <button class="tb-btn" onclick="openModal('shareModal')">编辑</button>
+          </div>
+        </div>`).join('');
+    }
+
+    function switchSettingTab(tab, btn) {
+      if (btn) { document.querySelectorAll('#settingsMenu .settings-menu-item').forEach(b => b.classList.remove('active')); btn.classList.add('active'); }
+      const panel = document.getElementById('settingsPanel');
+      if (tab === 'theme') {
+        panel.innerHTML = `<h3 style="font-size:14px;">主题外观</h3>
+          <div class="theme-cards">
+            <div class="theme-card ${state.theme === 'light' ? 'active' : ''}" onclick="setTheme('light'); switchSettingTab('theme')"><div style="height:44px; border-radius:4px; background:#FAF5EA; border:1px solid rgba(147,117,63,0.3); display:flex; align-items:center; justify-content:center; color:#8A6B3B; font-weight:700;">暖米白 · 棕金</div><div style="margin-top:6px; font-weight:600;">浅色模式（默认）</div></div>
+            <div class="theme-card ${state.theme === 'dark' ? 'active' : ''}" onclick="setTheme('dark'); switchSettingTab('theme')"><div style="height:44px; border-radius:4px; background:#17140F; border:1px solid rgba(196,164,115,0.3); display:flex; align-items:center; justify-content:center; color:#E4C990; font-weight:700;">黑曜 · 暖金</div><div style="margin-top:6px; font-weight:600;">深色模式</div></div>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between;"><span>界面字体缩放</span><select class="tb-btn" onchange="setFontScale(Number(this.value))">${[90, 100, 110, 120].map(v => `<option value="${v}" ${state.fontScale === v ? 'selected' : ''}>${v}%</option>`).join('')}</select></div>`;
+      } else if (tab === 'request') {
+        panel.innerHTML = `<h3 style="font-size:14px;">请求设置</h3><div style="display:flex; justify-content:space-between; align-items:center;"><span>请求超时时间 (ms，0为不限)</span><input class="tb-btn mono" style="width:110px;" value="0" /></div><div style="display:flex; justify-content:space-between; align-items:center;"><span>自动跟随重定向</span><input type="checkbox" checked /></div>`;
+      } else if (tab === 'cert') {
+        panel.innerHTML = `<h3 style="font-size:14px;">证书管理</h3><div style="display:flex; justify-content:space-between; align-items:center;"><span>严格校验 SSL 证书</span><input type="checkbox" /></div>`;
+      } else if (tab === 'general') {
+        panel.innerHTML = `<h3 style="font-size:14px;">常规与系统</h3><div style="display:flex; justify-content:space-between; align-items:center;"><span>关闭窗口最小化到托盘</span><input type="checkbox" checked /></div>`;
+      } else {
+        panel.innerHTML = `<h3 style="font-size:14px;">版本信息</h3><div><b>mypost</b> v2.0.0 · 纯本地离线 API 调试工作台 (MIT)</div>`;
+      }
+    }
+
+    function renderProjectDropdown() {
+      const el = document.getElementById('projectDropdown');
+      el.innerHTML = state.projects.map(p => `
+        <button class="dropdown-item" onclick="switchProject('${p.name.replace(/'/g, "\\'")}', '${p.path.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}')">
+          <span>📁 ${p.name}</span>
+          ${p.name === state.projectName ? '<span style="color:var(--accent)">●</span>' : ''}
+        </button>`).join('');
+    }
+    function switchProject(name, path) { state.projectName = name; state.projectPath = path; document.getElementById('currentProjectName').textContent = name; renderProjectDropdown(); closeAllDropdowns(); showToast(`已切换项目：${name}`); }
+    function selectEnv(name, preUrl) { state.envName = name; state.preUrl = preUrl; document.getElementById('envNameLabel').textContent = name; document.getElementById('envBadgeChar').textContent = name.slice(0, 1); closeAllDropdowns(); renderWorkbench(); }
+    function toggleDropdown(id, e) { e.stopPropagation(); const t = document.getElementById(id); const o = t.style.display === 'block'; closeAllDropdowns(); t.style.display = o ? 'none' : 'block'; }
+    function closeAllDropdowns() { document.querySelectorAll('.dropdown-menu').forEach(d => d.style.display = 'none'); }
+    function openModal(id) { closeAllDropdowns(); document.getElementById(id).classList.remove('hidden'); if (id === 'settingsModal') switchSettingTab('theme'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+    function closeModalOnBg(e, id) { if (e.target.id === id) closeModal(id); }
+
+    const resizer = document.getElementById('splitResizer');
+    const paneTop = document.getElementById('paneTop');
+    const splitArea = document.getElementById('httpSplitArea');
+    let dragging = false;
+    resizer.addEventListener('mousedown', () => { dragging = true; });
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      const rect = splitArea.getBoundingClientRect();
+      paneTop.style.height = Math.min(82, Math.max(18, ((e.clientY - rect.top) / rect.height) * 100)) + '%';
+    });
+    window.addEventListener('mouseup', () => { dragging = false; });
+
+    window.addEventListener('click', closeAllDropdowns);
+    window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleSidebar(); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveCurrentApi(); }
+      if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); openModal('settingsModal'); }
+    });
+
+    function renderAll() { renderProjectDropdown(); renderTree(); renderTabs(); renderWorkbench(); }
+    renderAll();
+  </script>
+</body>
+</html>
