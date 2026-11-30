@@ -366,6 +366,9 @@ export class FileDB {
         auth: reqSource.auth || { type: 'none' },
         pre_tasks: Array.isArray(reqSource.pre_tasks) ? reqSource.pre_tasks : [],
         post_tasks: Array.isArray(reqSource.post_tasks) ? reqSource.post_tasks : [],
+        ...(reqSource.disabled_inherited && typeof reqSource.disabled_inherited === 'object'
+          ? { disabled_inherited: reqSource.disabled_inherited }
+          : {}),
       },
       response: {
         example: Array.isArray(resSource.example) ? resSource.example : [],

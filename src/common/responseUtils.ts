@@ -346,3 +346,16 @@ export function decodeBase64ToUint8Array(base64: string): Uint8Array {
   }
   return bytes;
 }
+
+/**
+ * Encodes a UTF-8 string into base64 in both browser and Node environments.
+ */
+export function encodeUtf8ToBase64(input: string): string {
+  if (!input) return '';
+  const bytes = new TextEncoder().encode(input);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}

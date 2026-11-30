@@ -3,6 +3,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { FeedbackProvider } from '../src/renderer/src/components/FeedbackContext';
 import { EnvModal } from '../src/renderer/src/components/EnvModal';
+import { ImportModal } from '../src/renderer/src/components/ImportModal';
 import { SettingsModal } from '../src/renderer/src/components/SettingsModal';
 import { ResponseViewer } from '../src/renderer/src/components/ResponseViewer';
 import { WebSocketWorkbench } from '../src/renderer/src/components/WebSocketWorkbench';
@@ -579,7 +580,7 @@ describe('Modal Rendering Diagnostics', () => {
       },
     ];
 
-    const html = renderToString(
+    const collapsedHtml = renderToString(
       <KeyValueTable
         items={[]}
         onChange={() => {}}
@@ -591,7 +592,27 @@ describe('Modal Rendering Diagnostics', () => {
       />
     );
 
+    expect(collapsedHtml).toContain('公共参数 (Header)');
+    expect(collapsedHtml).toContain('aria-expanded="false"');
+    expect(collapsedHtml).toMatch(/\((?:<!--\s*-->)?2(?:<!--\s*-->)?\)/);
+    expect(collapsedHtml).toContain('1 项已覆盖');
+    expect(collapsedHtml).not.toContain('Authorization');
+
+    const html = renderToString(
+      <KeyValueTable
+        items={[]}
+        onChange={() => {}}
+        inheritedItems={inherited}
+        inheritedTitle="公共参数 (Header)"
+        defaultShowInherited={true}
+        availableVars={{
+          token: { key: 'token', value: 'secret-xyz', description: '' },
+        }}
+      />
+    );
+
     expect(html).toContain('公共参数 (Header)');
+    expect(html).toContain('aria-expanded="true"');
     expect(html).toMatch(/\((?:<!--\s*-->)?2(?:<!--\s*-->)?\)/);
     expect(html).toContain('1 项已覆盖');
     expect(html).toContain('Authorization');
@@ -599,6 +620,24 @@ describe('Modal Rendering Diagnostics', () => {
     expect(html).toContain('全局');
     expect(html).toContain('系统');
     expect(html).toContain('已覆盖');
+
+    const toggleableHtml = renderToString(
+      <KeyValueTable
+        items={[]}
+        onChange={() => {}}
+        onToggleInherited={() => {}}
+        defaultShowInherited={true}
+        inheritedItems={[
+          inherited[0],
+          { ...inherited[1], overridden: false, is_checked: -1 },
+        ]}
+        inheritedTitle="公共参数 (Header)"
+      />
+    );
+    expect(toggleableHtml).toContain('1 项已禁用');
+    expect(toggleableHtml).toContain('已禁用');
+    expect(toggleableHtml).toContain('aria-pressed="true"');
+    expect(toggleableHtml).toContain('aria-pressed="false"');
   });
 
   it('renders ResponseViewer binary file card with inferred filename and save button', () => {
@@ -829,23 +868,160 @@ describe('Modal Rendering Diagnostics', () => {
     );
     expect(httpHtml).toContain('app-page-shell');
     expect(httpHtml).toContain('app-page-header');
+    expect(httpHtml).toContain('公共参数 (Header)');
+    expect(httpHtml).toContain('aria-expanded="false"');
 
     const sseHtml = renderToString(
       <FeedbackProvider>
-        <SseWorkbench api={sseApi} onChange={() => {}} onSave={() => {}} />
+        <SseWorkbench
+          api={sseApi}
+          onChange={() => {}}
+          onSave={() => {}}
+          globalParams={{
+            header: [],
+            query: [{ param_id: 'gq1', key: 'token', value: '123', is_checked: 1 }],
+            body: [],
+            cookie: [],
+          }}
+        />
       </FeedbackProvider>
     );
     expect(sseHtml).toContain('app-page-shell');
     expect(sseHtml).toContain('app-page-header');
+    expect(sseHtml).toContain('公共参数 (Query)');
+    expect(sseHtml).toContain('aria-expanded="false"');
 
     const wsHtml = renderToString(
       <FeedbackProvider>
-        <WebSocketWorkbench api={wsApi} onChange={() => {}} onSave={() => {}} />
+        <WebSocketWorkbench
+          api={wsApi}
+          onChange={() => {}}
+          onSave={() => {}}
+          globalParams={{
+            header: [{ param_id: 'gh1', key: 'X-App-Id', value: 'mypost', is_checked: 1 }],
+            query: [],
+            body: [],
+            cookie: [],
+          }}
+        />
       </FeedbackProvider>
     );
     expect(wsHtml).toContain('app-page-shell');
     expect(wsHtml).toContain('app-page-header');
     expect(wsHtml).toContain('ws-upper-split');
+    expect(wsHtml).toContain('公共参数 (Header)');
+    expect(wsHtml).toContain('aria-expanded="false"');
+  });
+
+  it('defaults to Body tab when opening an API with body parameters, and Header/Query tab otherwise', () => {
+    const bodyApi: ApiDetail = {
+      target_id: 'api-with-body',
+      parent_id: '0',
+      project_id: 'p1',
+      target_type: 'api',
+      name: '创建用户',
+      method: 'POST',
+      url: 'https://api.example.com/users',
+      sort: 1,
+      status: 1,
+      request: {
+        query: { parameter: [] },
+        header: { parameter: [{ param_id: 'h1', key: 'X-Trace', value: '1', is_checked: 1 }] },
+        body: {
+          mode: 'raw',
+          raw_type: 'json',
+          raw: '{"name": "Alice"}',
+          raw_json: '{"name": "Alice"}',
+        },
+        auth: { type: 'none' },
+      },
+    };
+
+    const httpWithBodyHtml = renderToString(
+      <FeedbackProvider>
+        <ApiWorkbench api={bodyApi} onChange={() => {}} onSave={() => {}} onSend={async () => ({} as any)} />
+      </FeedbackProvider>
+    );
+    expect(httpWithBodyHtml).toContain('name="body_mode"');
+    expect(httpWithBodyHtml).not.toContain('参数名 (Header Key)');
+
+    const noBodyApi: ApiDetail = {
+      ...bodyApi,
+      target_id: 'api-without-body',
+      method: 'GET',
+      request: {
+        ...bodyApi.request,
+        body: { mode: 'none' },
+      },
+    };
+
+    const httpWithoutBodyHtml = renderToString(
+      <FeedbackProvider>
+        <ApiWorkbench api={noBodyApi} onChange={() => {}} onSave={() => {}} onSend={async () => ({} as any)} />
+      </FeedbackProvider>
+    );
+    expect(httpWithoutBodyHtml).toContain('参数名 (Header Key)');
+    expect(httpWithoutBodyHtml).not.toContain('name="body_mode"');
+
+    const sseWithBodyApi: ApiDetail = {
+      ...bodyApi,
+      target_id: 'sse-with-body',
+      target_type: 'sse',
+    };
+    const sseWithBodyHtml = renderToString(
+      <FeedbackProvider>
+        <SseWorkbench api={sseWithBodyApi} onChange={() => {}} onSave={() => {}} />
+      </FeedbackProvider>
+    );
+    expect(sseWithBodyHtml).toContain('name="request_editor_body_mode"');
+  });
+
+  it('renders ImportModal with Swagger URL as the first and default source and shows saved URL history', () => {
+    const prevStorage = (global as any).localStorage;
+    const store = new Map<string, string>();
+    store.set(
+      'mypost:import:url_history',
+      JSON.stringify([
+        {
+          url: 'https://petstore.swagger.io/v2/swagger.json',
+          title: 'Petstore API',
+          apiCount: 20,
+          lastUsedAt: 1700000000000,
+        },
+      ])
+    );
+    const mockStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+      removeItem: (k: string) => store.delete(k),
+    };
+    (global as any).localStorage = mockStorage;
+    if ((global as any).window) (global as any).window.localStorage = mockStorage;
+
+    try {
+      const html = renderToString(
+        <FeedbackProvider>
+          <ImportModal
+            isOpen={true}
+            onClose={() => {}}
+            projectId="p1"
+            onImportComplete={async () => {}}
+          />
+        </FeedbackProvider>
+      );
+
+      expect(html).toContain('Swagger URL');
+      expect(html).toContain('Swagger');
+      expect(html).toContain('cURL导入');
+      expect(html).toContain('Postman');
+      expect(html.indexOf('Swagger URL')).toBeLessThan(html.indexOf('.json / .yaml'));
+      expect(html).toContain('输入swagger地址');
+      expect(html).toContain('历史记录');
+      expect(html).toContain('1');
+    } finally {
+      (global as any).localStorage = prevStorage;
+      if ((global as any).window) (global as any).window.localStorage = prevStorage;
+    }
   });
 });
 

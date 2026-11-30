@@ -36,7 +36,7 @@ describe('UpdateChecker Service', () => {
   });
 
   it('should expose valid current app version and repository constants', () => {
-    expect(APP_VERSION).toBe('2.0.0');
+    expect(APP_VERSION).toBe('2.1.0');
     expect(GITHUB_REPO_URL).toBe('https://github.com/Tiane-ira/my-post');
     expect(GITHUB_RELEASES_URL).toBe('https://github.com/Tiane-ira/my-post/releases');
   });
@@ -77,15 +77,15 @@ describe('UpdateChecker Service', () => {
 
   it('should detect when an update is available from GitHub', async () => {
     const mockReleaseData = {
-      tag_name: 'v2.1.0',
-      name: 'Release v2.1.0',
+      tag_name: 'v2.2.0',
+      name: 'Release v2.2.0',
       body: '### What is new\n- Added SSE & WebSocket multi-protocol inspector\n- Added Theme Preset System',
-      html_url: 'https://github.com/Tiane-ira/my-post/releases/tag/v2.1.0',
+      html_url: 'https://github.com/Tiane-ira/my-post/releases/tag/v2.2.0',
       published_at: '2026-10-25T12:00:00Z',
       assets: [
         {
-          name: 'mypost-Setup-2.1.0-win.exe',
-          browser_download_url: 'https://github.com/Tiane-ira/my-post/releases/download/v2.1.0/mypost-Setup-win.exe',
+          name: 'mypost-Setup-2.2.0-win.exe',
+          browser_download_url: 'https://github.com/Tiane-ira/my-post/releases/download/v2.2.0/mypost-Setup-win.exe',
         },
       ],
     };
@@ -99,11 +99,11 @@ describe('UpdateChecker Service', () => {
     const result = await checkForUpdates();
     expect(result.success).toBe(true);
     expect(result.hasUpdate).toBe(true);
-    expect(result.latestVersion).toBe('2.1.0');
+    expect(result.latestVersion).toBe('2.2.0');
     expect(result.currentVersion).toBe(APP_VERSION);
     expect(result.releaseNotes).toContain('Added SSE & WebSocket');
     expect(result.downloadUrl).toBe(
-      'https://github.com/Tiane-ira/my-post/releases/download/v2.1.0/mypost-Setup-win.exe'
+      'https://github.com/Tiane-ira/my-post/releases/download/v2.2.0/mypost-Setup-win.exe'
     );
     expect(getLastCheckedTimestamp()).toBeTruthy();
   });
@@ -113,17 +113,17 @@ describe('UpdateChecker Service', () => {
       ok: true,
       status: 200,
       json: async () => ({
-        tag_name: 'v2.0.0',
-        name: 'Release v2.0.0',
+        tag_name: 'v2.1.0',
+        name: 'Release v2.1.0',
         body: 'Current stable release',
-        html_url: 'https://github.com/Tiane-ira/my-post/releases/tag/v2.0.0',
+        html_url: 'https://github.com/Tiane-ira/my-post/releases/tag/v2.1.0',
       }),
     });
 
     const result = await checkForUpdates();
     expect(result.success).toBe(true);
     expect(result.hasUpdate).toBe(false);
-    expect(result.latestVersion).toBe('2.0.0');
+    expect(result.latestVersion).toBe('2.1.0');
   });
 
   it('should handle network or GitHub API errors gracefully without throwing', async () => {

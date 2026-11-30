@@ -25,6 +25,7 @@ interface KeyValueTableProps {
   inheritedItems?: InheritedParamItem[];
   inheritedTitle?: string;
   defaultShowInherited?: boolean;
+  onToggleInherited?: (item: InheritedParamItem) => void;
   keyPlaceholder?: string;
   valuePlaceholder?: string;
   availableVars?: Record<string, VariableItem>;
@@ -44,7 +45,8 @@ export const KeyValueTable: React.FC<KeyValueTableProps> = ({
   onChange,
   inheritedItems,
   inheritedTitle,
-  defaultShowInherited = true,
+  defaultShowInherited = false,
+  onToggleInherited,
   keyPlaceholder = '参数名',
   valuePlaceholder = '参数值',
   availableVars = {},
@@ -150,6 +152,11 @@ export const KeyValueTable: React.FC<KeyValueTableProps> = ({
 
   const overriddenInheritedCount = React.useMemo(
     () => safeInherited.filter((i) => i.overridden).length,
+    [safeInherited]
+  );
+
+  const disabledInheritedCount = React.useMemo(
+    () => safeInherited.filter((i) => !i.overridden && i.is_checked === -1).length,
     [safeInherited]
   );
 
@@ -381,6 +388,11 @@ export const KeyValueTable: React.FC<KeyValueTableProps> = ({
                   {`${overriddenInheritedCount} 项已覆盖`}
                 </span>
               )}
+              {disabledInheritedCount > 0 && (
+                <span className="text-[10px] text-gray-400 bg-subtle border border-line px-1.5 py-0.2 rounded font-sans ml-1">
+                  {`${disabledInheritedCount} 项已禁用`}
+                </span>
+              )}
             </button>
           </div>
 
@@ -395,6 +407,8 @@ export const KeyValueTable: React.FC<KeyValueTableProps> = ({
                 {safeInherited.map((inh, iIdx) => {
                   const { resolved: resolvedVal, hasPlaceholder: hasValVar, hasUnresolved: hasUnresolvedVal } = resolveInheritedValue(inh.value || '');
                   const { resolved: resolvedKey, hasPlaceholder: hasKeyVar } = resolveInheritedValue(inh.key || '');
+                  const isDisabled = !inh.overridden && inh.is_checked === -1;
+                  const canToggle = Boolean(onToggleInherited && !inh.overridden);
                   const badgeStyle =
                     inh.source === 'global'
                       ? 'bg-blue-500/12 text-blue-500 border border-blue-500/20'
@@ -408,26 +422,43 @@ export const KeyValueTable: React.FC<KeyValueTableProps> = ({
 
                   return (
                     <div
-                      key={`inh-${inh.source}-${inh.key}-${iIdx}`}
+                      key={`inh-${inh.source}-${inh.sourceId || ''}-${inh.key}-${iIdx}`}
                       className={`grid grid-cols-[24px_minmax(130px,27%)_92px_1fr_auto] items-center gap-3 px-3 py-2 min-h-[34px] text-xs transition ${
-                        inh.overridden
+                        inh.overridden || isDisabled
                           ? 'opacity-50 bg-subtle/20'
                           : 'hover:bg-hover/40'
                       }`}
                     >
                       {/* Inherited Check State */}
-                      <div className="flex items-center justify-center" title={inh.overridden ? '已被当前配置覆盖' : `继承自 ${inh.sourceName}`}>
-                        {inh.overridden ? (
-                          <Square className="w-3.5 h-3.5 text-gray-500" />
-                        ) : (
-                          <CheckSquare className="w-3.5 h-3.5 text-accent" />
-                        )}
-                      </div>
+                      {canToggle ? (
+                        <button
+                          type="button"
+                          onClick={() => onToggleInherited?.(inh)}
+                          aria-pressed={!isDisabled}
+                          aria-label={`${isDisabled ? '启用' : '禁用'}公共参数 ${inh.key}`}
+                          className="flex items-center justify-center text-gray-400 hover:text-accent cursor-pointer transition-colors"
+                          title={isDisabled ? `点击启用（继承自 ${inh.sourceName}）` : `点击禁用（继承自 ${inh.sourceName}）`}
+                        >
+                          {isDisabled ? (
+                            <Square className="w-3.5 h-3.5 text-gray-500" />
+                          ) : (
+                            <CheckSquare className="w-3.5 h-3.5 text-accent" />
+                          )}
+                        </button>
+                      ) : (
+                        <div className="flex items-center justify-center" title={inh.overridden ? '已被当前配置覆盖' : `继承自 ${inh.sourceName}`}>
+                          {inh.overridden || isDisabled ? (
+                            <Square className="w-3.5 h-3.5 text-gray-500" />
+                          ) : (
+                            <CheckSquare className="w-3.5 h-3.5 text-accent" />
+                          )}
+                        </div>
+                      )}
 
                       {/* Key */}
                       <div
                         className={`truncate font-normal ${
-                          inh.overridden ? 'line-through text-gray-400' : 'text-foreground'
+                          inh.overridden ? 'line-through text-gray-400' : isDisabled ? 'text-gray-400' : 'text-foreground'
                         }`}
                         title={hasKeyVar ? `原始参数名: ${inh.key}\n解析参数名: ${resolvedKey}` : inh.key}
                       >
@@ -487,6 +518,14 @@ export const KeyValueTable: React.FC<KeyValueTableProps> = ({
                             title="当前配置已定义同名参数，已覆盖此继承参数"
                           >
                             已覆盖
+                          </span>
+                        )}
+                        {isDisabled && (
+                          <span
+                            className="text-[10px] px-1.5 py-0.5 rounded bg-subtle text-gray-400 border border-line font-sans"
+                            title="已取消勾选，本次请求不携带此公共参数"
+                          >
+                            已禁用
                           </span>
                         )}
                         <span

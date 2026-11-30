@@ -20,7 +20,7 @@ import {
   Folder,
 } from 'lucide-react';
 import { ApiDetail, ApiTreeNode, GlobalParams, HttpMethod, HttpProtocol, HttpResponseResult } from '../../../common/types';
-import { ParamUtils } from '../../../common/paramUtils';
+import { InheritedParamItem, ParamUtils } from '../../../common/paramUtils';
 import { UrlUtils } from '../../../common/urlUtils';
 import { DataImporters } from '../../../common/importers';
 import { KeyValueTable } from './KeyValueTable';
@@ -78,7 +78,7 @@ export const ApiWorkbench: React.FC<ApiWorkbenchProps> = ({
   const [saveMenuOpen, setSaveMenuOpen] = useState(false);
   const [activeReqTab, setActiveReqTab] = useState<
     'header' | 'query' | 'path' | 'body' | 'auth' | 'cookie' | 'pre' | 'tests'
-  >('header');
+  >(() => (ParamUtils.hasBodyParams(api) ? 'body' : 'header'));
   const [loading, setLoading] = useState(false);
   const [response, setResponse] = useState<HttpResponseResult | null>(cachedResponse || null);
   const reqSeqRef = React.useRef(0);
@@ -153,11 +153,16 @@ export const ApiWorkbench: React.FC<ApiWorkbenchProps> = ({
     };
   }, []);
 
+  const prevTargetIdRef = React.useRef(api.target_id);
   // When switching between APIs, restore cached response if present or reset
   useEffect(() => {
     reqSeqRef.current++;
     setResponse(cachedResponseRef.current || null);
     setLoading(false);
+    if (prevTargetIdRef.current !== api.target_id) {
+      prevTargetIdRef.current = api.target_id;
+      setActiveReqTab(ParamUtils.hasBodyParams(api) ? 'body' : 'header');
+    }
   }, [api.target_id]);
 
   // Sync response if cachedResponse updates externally (e.g., in-flight request completes after switching back)
@@ -177,15 +182,22 @@ export const ApiWorkbench: React.FC<ApiWorkbenchProps> = ({
     auth: api.request?.auth || { type: 'none' },
     pre_tasks: api.request?.pre_tasks || [],
     post_tasks: api.request?.post_tasks || [],
+    disabled_inherited: api.request?.disabled_inherited,
   };
 
-  const updateReq = (patch: Partial<typeof req>) => {
+  const updateReq = (patch: Partial<ApiDetail['request']>) => {
     onChange({
       ...api,
       request: {
         ...req,
         ...patch,
       },
+    });
+  };
+
+  const handleToggleInherited = (kind: 'header' | 'query' | 'body' | 'cookie', item: InheritedParamItem) => {
+    updateReq({
+      disabled_inherited: ParamUtils.toggleDisabledInherited(req.disabled_inherited, kind, item),
     });
   };
 
@@ -942,6 +954,7 @@ export const ApiWorkbench: React.FC<ApiWorkbenchProps> = ({
               }
               inheritedItems={inheritedHeaders}
               inheritedTitle="公共参数 (Header)"
+              onToggleInherited={(item) => handleToggleInherited('header', item)}
               availableVars={availableVars}
               allowFile={false}
               showType={true}
@@ -959,6 +972,7 @@ export const ApiWorkbench: React.FC<ApiWorkbenchProps> = ({
               onChange={handleQueryParamsChange}
               inheritedItems={inheritedQuery}
               inheritedTitle="公共参数 (Query)"
+              onToggleInherited={(item) => handleToggleInherited('query', item)}
               availableVars={availableVars}
               allowFile={false}
               showType={true}
@@ -1188,6 +1202,7 @@ export const ApiWorkbench: React.FC<ApiWorkbenchProps> = ({
                   }
                   inheritedItems={inheritedBody}
                   inheritedTitle="公共参数 (Body)"
+                  onToggleInherited={(item) => handleToggleInherited('body', item)}
                   availableVars={availableVars}
                   allowFile={true}
                   isFormData={true}
@@ -1212,6 +1227,7 @@ export const ApiWorkbench: React.FC<ApiWorkbenchProps> = ({
                   }
                   inheritedItems={inheritedBody}
                   inheritedTitle="公共参数 (Body)"
+                  onToggleInherited={(item) => handleToggleInherited('body', item)}
                   availableVars={availableVars}
                   allowFile={false}
                   showContentType={false}
@@ -1310,6 +1326,7 @@ export const ApiWorkbench: React.FC<ApiWorkbenchProps> = ({
               }
               inheritedItems={inheritedCookies}
               inheritedTitle="公共参数 (Cookie)"
+              onToggleInherited={(item) => handleToggleInherited('cookie', item)}
               availableVars={availableVars}
               allowFile={false}
               showContentType={false}

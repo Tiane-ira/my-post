@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   decodeBase64ToUint8Array,
+  encodeUtf8ToBase64,
   extractContentDispositionFilename,
   extractResponseFilename,
   getExtensionFromMimeType,
@@ -128,6 +129,15 @@ describe('responseUtils', () => {
       const b64 = Buffer.from(original).toString('base64');
       const decoded = decodeBase64ToUint8Array(b64);
       expect(Buffer.from(decoded).equals(Buffer.from(original))).toBe(true);
+    });
+  });
+
+  describe('encodeUtf8ToBase64', () => {
+    it('encodes ASCII and UTF-8 strings identically to Buffer without Buffer', () => {
+      const samples = ['', 'alice:s3cr3t', '用户:密码🔐'];
+      for (const s of samples) {
+        expect(encodeUtf8ToBase64(s)).toBe(Buffer.from(s, 'utf-8').toString('base64'));
+      }
     });
   });
 });

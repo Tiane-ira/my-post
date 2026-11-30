@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { ApiDetail, ApiTreeNode, GlobalParams, KeyValueItem } from '../../../common/types';
-import { ParamUtils } from '../../../common/paramUtils';
+import { InheritedParamItem, ParamUtils } from '../../../common/paramUtils';
 import { UrlUtils } from '../../../common/urlUtils';
 import { KeyValueTable } from './KeyValueTable';
 import { JsonCodeEditor } from './JsonCodeEditor';
@@ -43,7 +43,15 @@ export const RequestEditor: React.FC<RequestEditorProps> = ({
   const { toast } = useFeedback();
   const [activeReqTab, setActiveReqTab] = useState<
     'header' | 'query' | 'path' | 'body' | 'auth' | 'cookie' | 'pre' | 'tests'
-  >('query');
+  >(() => (ParamUtils.hasBodyParams(api) ? 'body' : 'query'));
+
+  const prevTargetIdRef = React.useRef(api.target_id);
+  React.useEffect(() => {
+    if (prevTargetIdRef.current !== api.target_id) {
+      prevTargetIdRef.current = api.target_id;
+      setActiveReqTab(ParamUtils.hasBodyParams(api) ? 'body' : 'query');
+    }
+  }, [api.target_id]);
 
   const [isVarMenuOpen, setIsVarMenuOpen] = useState(false);
   const [isVisualModalOpen, setIsVisualModalOpen] = useState(false);
@@ -69,15 +77,22 @@ export const RequestEditor: React.FC<RequestEditorProps> = ({
     auth: api.request?.auth || { type: 'none' },
     pre_tasks: api.request?.pre_tasks || [],
     post_tasks: api.request?.post_tasks || [],
+    disabled_inherited: api.request?.disabled_inherited,
   };
 
-  const updateReq = (patch: Partial<typeof req>) => {
+  const updateReq = (patch: Partial<ApiDetail['request']>) => {
     onChange({
       ...api,
       request: {
         ...req,
         ...patch,
       },
+    });
+  };
+
+  const handleToggleInherited = (kind: 'header' | 'query' | 'body' | 'cookie', item: InheritedParamItem) => {
+    updateReq({
+      disabled_inherited: ParamUtils.toggleDisabledInherited(req.disabled_inherited, kind, item),
     });
   };
 
@@ -355,6 +370,7 @@ export const RequestEditor: React.FC<RequestEditorProps> = ({
             }
             inheritedItems={inheritedHeaders}
             inheritedTitle="公共参数 (Header)"
+            onToggleInherited={(item) => handleToggleInherited('header', item)}
             availableVars={availableVars}
             allowFile={false}
             showContentType={true}
@@ -404,6 +420,7 @@ export const RequestEditor: React.FC<RequestEditorProps> = ({
             onChange={handleQueryParamsChange}
             inheritedItems={inheritedQuery}
             inheritedTitle="公共参数 (Query)"
+            onToggleInherited={(item) => handleToggleInherited('query', item)}
             availableVars={availableVars}
             allowFile={false}
             showContentType={false}
@@ -627,6 +644,7 @@ export const RequestEditor: React.FC<RequestEditorProps> = ({
                 }
                 inheritedItems={inheritedBody}
                 inheritedTitle="公共参数 (Body)"
+                onToggleInherited={(item) => handleToggleInherited('body', item)}
                 availableVars={availableVars}
                 allowFile={true}
                 isFormData={true}
@@ -651,6 +669,7 @@ export const RequestEditor: React.FC<RequestEditorProps> = ({
                 }
                 inheritedItems={inheritedBody}
                 inheritedTitle="公共参数 (Body)"
+                onToggleInherited={(item) => handleToggleInherited('body', item)}
                 availableVars={availableVars}
                 allowFile={false}
                 showContentType={false}
@@ -748,6 +767,7 @@ export const RequestEditor: React.FC<RequestEditorProps> = ({
             }
             inheritedItems={inheritedCookies}
             inheritedTitle="公共参数 (Cookie)"
+            onToggleInherited={(item) => handleToggleInherited('cookie', item)}
             availableVars={availableVars}
             allowFile={false}
             showContentType={false}

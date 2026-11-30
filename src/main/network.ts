@@ -205,12 +205,19 @@ export class NetworkEngine {
     }
 
     // 4. Resolve Headers
-    const headers: Record<string, string> = {
-      'User-Agent': 'mypost/1.0 (Desktop; Offline)',
-    };
-    const headerKeyLookup: Record<string, string> = {
-      'user-agent': 'User-Agent',
-    };
+    const disabledHeaders = new Set(api.request.disabled_inherited?.header || []);
+    const disableSystemUserAgent = disabledHeaders.has('system:system:user-agent');
+    const disableSystemContentType = disabledHeaders.has('system:system:content-type');
+    const headers: Record<string, string> = disableSystemUserAgent
+      ? {}
+      : {
+          'User-Agent': 'mypost/1.0 (Desktop; Offline)',
+        };
+    const headerKeyLookup: Record<string, string> = disableSystemUserAgent
+      ? {}
+      : {
+          'user-agent': 'User-Agent',
+        };
     if (api.request.header?.parameter) {
       for (const item of api.request.header.parameter) {
         if (item.is_checked === 1 && item.key) {
@@ -278,7 +285,9 @@ export class NetworkEngine {
       } catch {
         dataPayload = rawBody;
       }
-      headers['Content-Type'] = headers['Content-Type'] || 'application/json';
+      if (!disableSystemContentType) {
+        headers['Content-Type'] = headers['Content-Type'] || 'application/json';
+      }
     } else if (bodyMode === 'form-data') {
       const formData = new FormData();
       if (api.request.body?.parameter) {
@@ -345,7 +354,9 @@ export class NetworkEngine {
         }
       }
       dataPayload = formParams.toString();
-      headers['Content-Type'] = 'application/x-www-form-urlencoded';
+      if (!disableSystemContentType) {
+        headers['Content-Type'] = headers['Content-Type'] || 'application/x-www-form-urlencoded';
+      }
     } else if (bodyMode === 'binary') {
       const rawPath = api.request.body?.binary_file || api.request.body?.raw || '';
       if (rawPath && fs.existsSync(rawPath)) {
@@ -357,10 +368,14 @@ export class NetworkEngine {
       } else {
         dataPayload = Buffer.from(this.interpolate(rawPath, mergedVars));
       }
-      headers['Content-Type'] = headers['Content-Type'] || 'application/octet-stream';
+      if (!disableSystemContentType) {
+        headers['Content-Type'] = headers['Content-Type'] || 'application/octet-stream';
+      }
     } else if (bodyMode === 'msgpack') {
       const rawText = this.interpolate(api.request.body?.msgpack_raw || api.request.body?.raw || '', mergedVars);
-      headers['Content-Type'] = headers['Content-Type'] || 'application/msgpack';
+      if (!disableSystemContentType) {
+        headers['Content-Type'] = headers['Content-Type'] || 'application/msgpack';
+      }
       try {
         const parsed = JSON.parse(rawText);
         dataPayload = Buffer.from(encode(parsed));
@@ -372,16 +387,22 @@ export class NetworkEngine {
       const rawType = api.request.body?.raw_type || 'json';
       dataPayload = rawText;
       if (rawType === 'json') {
-        headers['Content-Type'] = headers['Content-Type'] || 'application/json';
+        if (!disableSystemContentType) {
+          headers['Content-Type'] = headers['Content-Type'] || 'application/json';
+        }
         try {
           dataPayload = JSON.parse(rawText);
         } catch {
           dataPayload = rawText;
         }
       } else if (rawType === 'xml') {
-        headers['Content-Type'] = headers['Content-Type'] || 'application/xml';
+        if (!disableSystemContentType) {
+          headers['Content-Type'] = headers['Content-Type'] || 'application/xml';
+        }
       } else {
-        headers['Content-Type'] = headers['Content-Type'] || 'text/plain';
+        if (!disableSystemContentType) {
+          headers['Content-Type'] = headers['Content-Type'] || 'text/plain';
+        }
       }
     }
 

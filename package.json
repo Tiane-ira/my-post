@@ -1,6 +1,6 @@
 {
   "name": "mypost",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "mypost - 专为开发者打造的纯本地、高颜值 API 调试与接口管理工具（Postman / Apifox 纯本地离线替代方案）。支持 HTTP、SSE 流式、WebSocket 长连接与 OpenAPI/Swagger 导入导出。",
   "license": "MIT",
   "engines": {

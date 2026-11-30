@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { ApiDetail, ApiTreeNode, GlobalParams, HttpMethod, KeyValueItem } from '../../../common/types';
 import { TreeUtils } from '../../../common/treeUtils';
-import { ParamUtils } from '../../../common/paramUtils';
+import { InheritedParamItem, ParamUtils } from '../../../common/paramUtils';
 import { KeyValueTable } from './KeyValueTable';
 import { JsonCodeEditor } from './JsonCodeEditor';
 import { useFeedback } from './FeedbackContext';
@@ -93,6 +93,9 @@ export const FolderWorkbench: React.FC<FolderWorkbenchProps> = ({
   const [postTasks, setPostTasks] = useState<{ type: string; script?: string }[]>(() =>
     Array.isArray(folderDetail?.request?.post_tasks) ? folderDetail.request.post_tasks : []
   );
+  const [disabledInherited, setDisabledInherited] = useState<ApiDetail['request']['disabled_inherited']>(
+    () => folderDetail?.request?.disabled_inherited
+  );
   const [savedTip, setSavedTip] = useState(false);
   const [saving, setSaving] = useState(false);
   const [apiSearchQuery, setApiSearchQuery] = useState('');
@@ -110,6 +113,7 @@ export const FolderWorkbench: React.FC<FolderWorkbenchProps> = ({
     setCommonAuth(detail?.request?.auth || DEFAULT_AUTH);
     setPreTasks(Array.isArray(detail?.request?.pre_tasks) ? detail.request.pre_tasks : []);
     setPostTasks(Array.isArray(detail?.request?.post_tasks) ? detail.request.post_tasks : []);
+    setDisabledInherited(detail?.request?.disabled_inherited);
   };
 
   React.useEffect(() => {
@@ -151,8 +155,9 @@ export const FolderWorkbench: React.FC<FolderWorkbenchProps> = ({
       auth: commonAuth,
       pre_tasks: preTasks,
       post_tasks: postTasks,
+      disabled_inherited: disabledInherited,
     }),
-    [commonHeaders, commonParams, commonBody, commonCookies, commonAuth, preTasks, postTasks]
+    [commonHeaders, commonParams, commonBody, commonCookies, commonAuth, preTasks, postTasks, disabledInherited]
   );
 
   // Compute inherited parameters from project globals & strictly ancestor folders
@@ -190,6 +195,7 @@ export const FolderWorkbench: React.FC<FolderWorkbenchProps> = ({
     auth?: NonNullable<ApiDetail['request']['auth']>;
     pre_tasks?: { type: string; script?: string }[];
     post_tasks?: { type: string; script?: string }[];
+    disabled_inherited?: ApiDetail['request']['disabled_inherited'];
   }) => {
     const nextBody = overrides?.body ?? commonBody;
     return {
@@ -206,6 +212,7 @@ export const FolderWorkbench: React.FC<FolderWorkbenchProps> = ({
         auth: overrides?.auth ?? commonAuth,
         pre_tasks: overrides?.pre_tasks ?? preTasks,
         post_tasks: overrides?.post_tasks ?? postTasks,
+        disabled_inherited: overrides?.disabled_inherited ?? disabledInherited,
       },
     };
   };
@@ -238,6 +245,12 @@ export const FolderWorkbench: React.FC<FolderWorkbenchProps> = ({
   const handleCookiesChange = (cookies: KeyValueItem[]) => {
     setCommonCookies(cookies);
     onChangeFolder?.(buildPayload({ cookies }));
+  };
+
+  const handleToggleInherited = (kind: 'header' | 'query' | 'body' | 'cookie', item: InheritedParamItem) => {
+    const nextDisabled = ParamUtils.toggleDisabledInherited(disabledInherited, kind, item);
+    setDisabledInherited(nextDisabled);
+    onChangeFolder?.(buildPayload({ disabled_inherited: nextDisabled }));
   };
 
   const handleAuthChange = (auth: NonNullable<ApiDetail['request']['auth']>) => {
@@ -528,6 +541,7 @@ export const FolderWorkbench: React.FC<FolderWorkbenchProps> = ({
               inheritedItems={inherited.headers}
               inheritedTitle="公共参数 (Header)"
               defaultShowInherited={true}
+              onToggleInherited={(item) => handleToggleInherited('header', item)}
               availableVars={availableVars}
               showType={true}
               showRequired={true}
@@ -545,6 +559,7 @@ export const FolderWorkbench: React.FC<FolderWorkbenchProps> = ({
               inheritedItems={inherited.body}
               inheritedTitle="公共参数 (Body)"
               defaultShowInherited={true}
+              onToggleInherited={(item) => handleToggleInherited('body', item)}
               availableVars={availableVars}
               showType={true}
               showRequired={true}
@@ -567,6 +582,7 @@ export const FolderWorkbench: React.FC<FolderWorkbenchProps> = ({
               inheritedItems={inherited.query}
               inheritedTitle="公共参数 (Query)"
               defaultShowInherited={true}
+              onToggleInherited={(item) => handleToggleInherited('query', item)}
               availableVars={availableVars}
               showType={true}
               showRequired={true}
@@ -753,6 +769,7 @@ export const FolderWorkbench: React.FC<FolderWorkbenchProps> = ({
               inheritedItems={inherited.cookie}
               inheritedTitle="公共参数 (Cookie)"
               defaultShowInherited={true}
+              onToggleInherited={(item) => handleToggleInherited('cookie', item)}
               availableVars={availableVars}
               showType={false}
               showRequired={false}

@@ -591,6 +591,38 @@ describe('NetworkEngine Request Processor', () => {
         expect(capturedHeaders['authorization']).toBe('Bearer tok_env_888');
         expect(capturedHeaders['cookie']).toContain('session=sess_xyz');
         expect(capturedBody).toBe('env_name=base-shanghai&action=create');
+
+        // Verify disabled_inherited omits global/system/auth items on actual HTTP send
+        capturedHeaders = {};
+        capturedUrl = '';
+        capturedBody = '';
+        const disabledApi: ApiDetail = {
+          ...api,
+          request: {
+            ...api.request,
+            disabled_inherited: {
+              header: ['global:global:x-tenant', 'global:global:authorization', 'system:system:user-agent'],
+              query: ['global:global:region'],
+              cookie: ['global:global:session'],
+              body: ['global:global:env_name'],
+            },
+          },
+        };
+        const mergedDisabled = ParamUtils.mergeApiWithFolderParams(disabledApi, [], {}, globalParams);
+        const resDisabled = await NetworkEngine.executeRequest(
+          mergedDisabled,
+          envVars,
+          globalVars,
+          `http://127.0.0.1:${port}`
+        );
+        expect(resDisabled.statusCode).toBe(200);
+        expect(capturedUrl).toBe('/submit');
+        expect(capturedHeaders['x-tenant']).toBeUndefined();
+        expect(capturedHeaders['authorization']).toBeUndefined();
+        expect(resDisabled.actualRequest?.headers['User-Agent']).toBeUndefined();
+        expect(capturedHeaders['user-agent']).not.toBe('mypost/1.0 (Desktop; Offline)');
+        expect(capturedHeaders['cookie']).toBeUndefined();
+        expect(capturedBody).toBe('action=create');
       } finally {
         await new Promise<void>((resolve) => server.close(() => resolve()));
       }

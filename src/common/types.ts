@@ -104,6 +104,12 @@ export interface ApiDetail {
     };
     pre_tasks?: { type: string; script?: string }[];
     post_tasks?: { type: string; script?: string }[];
+    disabled_inherited?: {
+      header?: string[];
+      query?: string[];
+      body?: string[];
+      cookie?: string[];
+    };
   };
   websocket?: WebSocketConfig;
   response?: {

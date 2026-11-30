@@ -135,7 +135,7 @@ export const App: React.FC = () => {
   const [isEnvModalOpen, setIsEnvModalOpen] = useState(false);
   const [envModalInitialTab, setEnvModalInitialTab] = useState<string | null>(null);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
-  const [importInitialSource, setImportInitialSource] = useState<'swagger' | 'swagger_url' | 'curl' | 'postman'>('swagger');
+  const [importInitialSource, setImportInitialSource] = useState<'swagger' | 'swagger_url' | 'curl' | 'postman'>('swagger_url');
   const [isCurlModalOpen, setIsCurlModalOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
@@ -1545,7 +1545,7 @@ export const App: React.FC = () => {
               onReorderTree={handleReorderTree}
               onMoveApi={handleMoveApi}
               onOpenImport={() => {
-                setImportInitialSource('swagger');
+                setImportInitialSource('swagger_url');
                 setIsImportModalOpen(true);
               }}
               onOpenCurlImport={() => setIsCurlModalOpen(true)}

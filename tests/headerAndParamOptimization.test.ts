@@ -737,6 +737,129 @@ describe('Header Candidates and ParamUtils Optimization', () => {
       expect(merged.request.pre_tasks?.map((t) => t.script)).toEqual(['// root pre', '// parent pre', '// api pre']);
       expect(merged.request.post_tasks?.map((t) => t.script)).toEqual(['// root post', '// api post']);
     });
+
+    it('detects whether an API has body parameters across all supported body modes', () => {
+      const makeApiWithBody = (body: ApiDetail['request']['body']): ApiDetail => ({
+        target_id: 'api-body-check',
+        parent_id: '0',
+        project_id: 'p1',
+        target_type: 'api',
+        name: 'Body Check',
+        method: 'POST',
+        url: '/test',
+        sort: 1,
+        status: 1,
+        request: {
+          header: { parameter: [] },
+          query: { parameter: [] },
+          cookie: { parameter: [] },
+          body,
+          auth: { type: 'none' },
+        },
+      });
+
+      expect(ParamUtils.hasBodyParams(undefined)).toBe(false);
+      expect(ParamUtils.hasBodyParams(makeApiWithBody({ mode: 'none' }))).toBe(false);
+      expect(ParamUtils.hasBodyParams(makeApiWithBody({ mode: 'json', raw: '   ' }))).toBe(false);
+      expect(ParamUtils.hasBodyParams(makeApiWithBody({ mode: 'json', raw: '{"a":1}' }))).toBe(true);
+      expect(ParamUtils.hasBodyParams(makeApiWithBody({ mode: 'raw', raw_type: 'xml', raw: '<a/>' }))).toBe(true);
+      expect(ParamUtils.hasBodyParams(makeApiWithBody({ mode: 'raw', raw_type: 'text', raw_text: 'hello' }))).toBe(true);
+      expect(ParamUtils.hasBodyParams(makeApiWithBody({ mode: 'raw', raw_type: 'text', raw_text: '  ', raw: '{"ignored":true}' }))).toBe(false);
+      expect(ParamUtils.hasBodyParams(makeApiWithBody({ mode: 'form-data', parameter: [{ param_id: '1', key: '', value: '' }] }))).toBe(false);
+      expect(ParamUtils.hasBodyParams(makeApiWithBody({ mode: 'form-data', parameter: [{ param_id: '1', key: 'file', value: '' }] }))).toBe(true);
+      expect(ParamUtils.hasBodyParams(makeApiWithBody({ mode: 'urlencoded', urlencoded: [] }))).toBe(false);
+      expect(ParamUtils.hasBodyParams(makeApiWithBody({ mode: 'urlencoded', urlencoded: [{ param_id: '1', key: 'k', value: 'v' }] }))).toBe(true);
+      expect(ParamUtils.hasBodyParams(makeApiWithBody({ mode: 'msgpack', msgpack_raw: '{"ok":true}' }))).toBe(true);
+      expect(ParamUtils.hasBodyParams(makeApiWithBody({ mode: 'binary', binary_file: '' }))).toBe(false);
+      expect(ParamUtils.hasBodyParams(makeApiWithBody({ mode: 'binary', binary_file: 'C:/tmp/a.bin' }))).toBe(true);
+    });
+
+    it('toggles disabled inherited parameters and excludes disabled items from merge and implicit state', () => {
+      const api: ApiDetail = {
+        target_id: 'api-toggle-inh',
+        parent_id: 'f-1',
+        project_id: 'p1',
+        target_type: 'api',
+        name: 'Toggle Inherited',
+        method: 'POST',
+        url: '/toggle',
+        sort: 1,
+        status: 1,
+        request: {
+          header: { parameter: [] },
+          query: { parameter: [] },
+          cookie: { parameter: [] },
+          body: { mode: 'urlencoded', urlencoded: [{ param_id: 'b1', key: 'ownBody', value: '1', is_checked: 1 }] },
+          auth: { type: 'inherit' },
+        },
+      };
+
+      const tree: ApiTreeNode[] = [
+        { target_id: 'f-1', parent_id: '0', target_type: 'folder', name: 'Folder1', method: '', url: '', sort: 1, status: 1 },
+      ];
+      const fCache: Record<string, any> = {
+        'f-1': {
+          request: {
+            header: { parameter: [{ param_id: 'fh1', key: 'X-Folder', value: 'fv', is_checked: 1 }] },
+            query: { parameter: [{ param_id: 'fq1', key: 'fq', value: '1', is_checked: 1 }] },
+            body: { parameter: [{ param_id: 'fb1', key: 'fb', value: '1', is_checked: 1 }] },
+            cookie: { parameter: [{ param_id: 'fc1', key: 'fc', value: '1', is_checked: 1 }] },
+            auth: { type: 'bearer', bearer: { token: 'folder-tok' } },
+          },
+        },
+      };
+      const gParams = {
+        header: [{ param_id: 'gh1', key: 'X-Global', value: 'gv', is_checked: 1 }],
+        query: [],
+        body: [],
+        cookie: [],
+      };
+
+      const initialImplicit = ParamUtils.computeImplicitParams(api, tree, fCache, { globalParams: gParams });
+      const xFolderItem = initialImplicit.headers.find((h) => h.key === 'X-Folder')!;
+      const authItem = initialImplicit.headers.find((h) => h.key === 'Authorization')!;
+      const sysUaItem = initialImplicit.headers.find((h) => h.key === 'User-Agent')!;
+      const fqItem = initialImplicit.query.find((q) => q.key === 'fq')!;
+      const fbItem = initialImplicit.body.find((b) => b.key === 'fb')!;
+      const fcItem = initialImplicit.cookie.find((c) => c.key === 'fc')!;
+
+      let disabled = ParamUtils.toggleDisabledInherited(undefined, 'header', xFolderItem);
+      disabled = ParamUtils.toggleDisabledInherited(disabled, 'header', authItem);
+      disabled = ParamUtils.toggleDisabledInherited(disabled, 'header', sysUaItem);
+      disabled = ParamUtils.toggleDisabledInherited(disabled, 'query', fqItem);
+      disabled = ParamUtils.toggleDisabledInherited(disabled, 'body', fbItem);
+      disabled = ParamUtils.toggleDisabledInherited(disabled, 'cookie', fcItem);
+
+      const updatedApi: ApiDetail = {
+        ...api,
+        request: {
+          ...api.request,
+          disabled_inherited: disabled,
+        },
+      };
+
+      const updatedImplicit = ParamUtils.computeImplicitParams(updatedApi, tree, fCache, { globalParams: gParams });
+      expect(updatedImplicit.headers.find((h) => h.key === 'X-Folder')?.is_checked).toBe(-1);
+      expect(updatedImplicit.headers.find((h) => h.key === 'Authorization')?.is_checked).toBe(-1);
+      expect(updatedImplicit.headers.find((h) => h.key === 'User-Agent')?.is_checked).toBe(-1);
+      expect(updatedImplicit.headers.find((h) => h.key === 'X-Global')?.is_checked).toBe(1);
+      expect(updatedImplicit.query.find((q) => q.key === 'fq')?.is_checked).toBe(-1);
+      expect(updatedImplicit.body.find((b) => b.key === 'fb')?.is_checked).toBe(-1);
+      expect(updatedImplicit.cookie.find((c) => c.key === 'fc')?.is_checked).toBe(-1);
+
+      const merged = ParamUtils.mergeApiWithFolderParams(updatedApi, tree, fCache, gParams);
+      expect(merged.request.header.parameter.map((h) => h.key)).toEqual(['X-Global']);
+      expect(merged.request.query.parameter).toEqual([]);
+      expect(merged.request.cookie?.parameter).toEqual([]);
+      expect(merged.request.body.urlencoded?.map((b) => b.key)).toEqual(['ownBody']);
+      expect(merged.request.auth).toEqual({ type: 'none' });
+
+      // Toggling again re-enables X-Folder
+      const reEnabled = ParamUtils.toggleDisabledInherited(disabled, 'header', xFolderItem);
+      const reEnabledApi: ApiDetail = { ...api, request: { ...api.request, disabled_inherited: reEnabled } };
+      const reEnabledImplicit = ParamUtils.computeImplicitParams(reEnabledApi, tree, fCache, { globalParams: gParams });
+      expect(reEnabledImplicit.headers.find((h) => h.key === 'X-Folder')?.is_checked).toBe(1);
+    });
   });
 });
 

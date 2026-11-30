@@ -38,6 +38,7 @@ import { JsonCodeEditor } from './JsonCodeEditor';
 import { CodeDrawer } from './CodeDrawer';
 import { MoveToModal } from './MoveToModal';
 import { formatResponseText } from '../../../common/responseFormatter';
+import { encodeUtf8ToBase64 } from '../../../common/responseUtils';
 
 export type { SseEventItem };
 
@@ -746,7 +747,7 @@ export const SseWorkbench: React.FC<SseWorkbenchProps> = ({
             (p) => p.is_checked === 1 && p.key === key && (p.value || '') === val
           );
           const hasInInherited = inheritedQuery.some(
-            (p) => !p.overridden && p.key === key && (p.value || '') === val
+            (p) => !p.overridden && p.is_checked !== -1 && p.key === key && (p.value || '') === val
           );
           if (!hasInDirect && !hasInInherited) {
             urlObj.searchParams.append(key, val);
@@ -756,7 +757,7 @@ export const SseWorkbench: React.FC<SseWorkbenchProps> = ({
       }
 
       for (const inh of inheritedQuery) {
-        if (!inh.overridden && inh.key) {
+        if (!inh.overridden && inh.is_checked !== -1 && inh.key) {
           const interpKey = interpolate(inh.key);
           const interpVal = interpolate(inh.value || '');
           urlObj.searchParams.append(interpKey, interpVal);
@@ -822,12 +823,22 @@ export const SseWorkbench: React.FC<SseWorkbenchProps> = ({
       };
 
       for (const inh of inheritedHeaders) {
-        if (!inh.overridden && inh.key) {
+        if (!inh.overridden && inh.is_checked !== -1 && inh.key) {
           setHeader(interpolate(inh.key), interpolate(inh.value || ''));
         }
       }
-      setHeader('Accept', headers['Accept'] || 'text/event-stream, text/*, */*');
-      setHeader('Cache-Control', headers['Cache-Control'] || 'no-cache');
+      const isAcceptDisabled = inheritedHeaders.some(
+        (h) => h.source === 'system' && h.key === 'Accept' && h.is_checked === -1
+      );
+      const isCacheControlDisabled = inheritedHeaders.some(
+        (h) => h.source === 'system' && h.key === 'Cache-Control' && h.is_checked === -1
+      );
+      if (!isAcceptDisabled) {
+        setHeader('Accept', headers['Accept'] || 'text/event-stream, text/*, */*');
+      }
+      if (!isCacheControlDisabled) {
+        setHeader('Cache-Control', headers['Cache-Control'] || 'no-cache');
+      }
 
       const headerParams = api.request?.header?.parameter || [];
       for (const h of headerParams) {
@@ -836,33 +847,28 @@ export const SseWorkbench: React.FC<SseWorkbenchProps> = ({
         }
       }
 
-      // Cookies (global cookies < API cookies)
+      // Cookies (global cookies < API cookies, respecting disabled_inherited)
+      const mergedSseApi = ParamUtils.mergeApiWithFolderParams(api, treeItems, folderDetails, globalParams);
       const isCheckedSseItem = (c: any) =>
         c && (c.is_checked === undefined || c.is_checked === 1 || c.is_checked === true || c.is_checked === '1');
       const shouldEncodeSseCookie = api.request?.cookie?.cookie_url_encode !== 0;
-      const apiCookies = (api.request?.cookie?.parameter || []).filter((c) => isCheckedSseItem(c) && c.key);
-      const apiCookieKeySet = new Set(apiCookies.map((c) => c.key.trim()));
-      const globalCookies = (globalParams?.cookie || []).filter(
-        (c) => isCheckedSseItem(c) && c.key && !apiCookieKeySet.has(c.key.trim())
-      );
-      const cookieStrings = [...globalCookies, ...apiCookies].map((c) => {
-        const ck = interpolate(c.key);
-        const cv = interpolate(c.value || '');
-        return `${ck}=${shouldEncodeSseCookie ? encodeURIComponent(cv) : cv}`;
-      });
+      const cookieStrings = (mergedSseApi.request?.cookie?.parameter || [])
+        .filter((c) => isCheckedSseItem(c) && c.key)
+        .map((c) => {
+          const ck = interpolate(c.key);
+          const cv = interpolate(c.value || '');
+          return `${ck}=${shouldEncodeSseCookie ? encodeURIComponent(cv) : cv}`;
+        });
       if (cookieStrings.length > 0) {
         setHeader('Cookie', cookieStrings.join('; '));
       }
 
-      // Auth headers (supports 'inherit' -> globalParams.auth)
-      let auth = api.request?.auth;
-      if (auth?.type === 'inherit' && globalParams?.auth && globalParams.auth.type !== 'inherit') {
-        auth = globalParams.auth;
-      }
+      // Auth headers (supports 'inherit' -> folder/global auth, respecting disabled_inherited)
+      const auth = mergedSseApi.request?.auth;
       if (auth?.type === 'bearer' && auth.bearer?.token) {
         setHeader('Authorization', `Bearer ${interpolate(auth.bearer.token)}`);
       } else if (auth?.type === 'basic' && auth.basic?.username) {
-        const creds = btoa(`${interpolate(auth.basic.username)}:${interpolate(auth.basic.password || '')}`);
+        const creds = encodeUtf8ToBase64(`${interpolate(auth.basic.username)}:${interpolate(auth.basic.password || '')}`);
         setHeader('Authorization', `Basic ${creds}`);
       } else if (auth?.type === 'apikey' && auth.apikey?.key && auth.apikey?.value) {
         const k = interpolate(auth.apikey.key);
@@ -893,11 +899,11 @@ export const SseWorkbench: React.FC<SseWorkbenchProps> = ({
             );
           }
         } else if (bodyMode === 'urlencoded') {
-          const apiUrlencoded = (api.request?.body?.parameter || []).filter((item) => isCheckedSseItem(item) && item.key);
-          const apiKeys = new Set(apiUrlencoded.map((item) => item.key.trim()));
-          const globalBody = (globalParams?.body || []).filter((item) => isCheckedSseItem(item) && item.key && !apiKeys.has(item.key.trim()));
+          const mergedItems = (mergedSseApi.request?.body?.urlencoded?.length
+            ? mergedSseApi.request.body.urlencoded
+            : mergedSseApi.request?.body?.parameter) || [];
           const searchParams = new URLSearchParams();
-          for (const item of [...globalBody, ...apiUrlencoded]) {
+          for (const item of mergedItems.filter((i) => isCheckedSseItem(i) && i.key)) {
             searchParams.append(interpolate(item.key), interpolate(item.value || ''));
           }
           body = searchParams.toString();
@@ -905,11 +911,9 @@ export const SseWorkbench: React.FC<SseWorkbenchProps> = ({
             setHeader('Content-Type', 'application/x-www-form-urlencoded');
           }
         } else if (bodyMode === 'form-data') {
-          const apiForm = (api.request?.body?.parameter || []).filter((item) => isCheckedSseItem(item) && item.key);
-          const apiKeys = new Set(apiForm.map((item) => item.key.trim()));
-          const globalBody = (globalParams?.body || []).filter((item) => isCheckedSseItem(item) && item.key && !apiKeys.has(item.key.trim()));
+          const mergedItems = mergedSseApi.request?.body?.parameter || [];
           const searchParams = new URLSearchParams();
-          for (const item of [...globalBody, ...apiForm]) {
+          for (const item of mergedItems.filter((i) => isCheckedSseItem(i) && i.key)) {
             searchParams.append(interpolate(item.key), interpolate(item.value || ''));
           }
           body = searchParams.toString();

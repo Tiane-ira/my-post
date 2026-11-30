@@ -6,6 +6,7 @@ export interface InheritedParamItem {
   data_type?: string;
   is_required?: number;
   source: 'folder' | 'auth' | 'system' | 'global';
+  sourceId?: string;
   sourceName: string;
   description?: string;
   is_checked: number;
@@ -15,6 +16,7 @@ export interface InheritedParamItem {
 export interface InheritedAuthInfo {
   auth: NonNullable<ApiDetail['request']['auth']>;
   source: 'folder' | 'global';
+  sourceId?: string;
   sourceName: string;
 }
 
@@ -51,6 +53,48 @@ export const WS_PROTECTED_HANDSHAKE_HEADERS = new Set([
 ]);
 
 export class ParamUtils {
+  public static getInheritedItemToken(
+    item: Pick<InheritedParamItem, 'source' | 'sourceId' | 'key'>,
+    caseInsensitive: boolean
+  ): string {
+    const normalizedKey = caseInsensitive ? (item.key || '').trim().toLowerCase() : (item.key || '').trim();
+    return `${item.source}:${item.sourceId || ''}:${normalizedKey}`;
+  }
+
+  public static toggleDisabledInherited(
+    disabledMap: ApiDetail['request']['disabled_inherited'] | undefined,
+    kind: 'header' | 'query' | 'body' | 'cookie',
+    item: Pick<InheritedParamItem, 'source' | 'sourceId' | 'key'>
+  ): NonNullable<ApiDetail['request']['disabled_inherited']> {
+    const caseInsensitive = kind === 'header';
+    const token = this.getInheritedItemToken(item, caseInsensitive);
+    const current = Array.isArray(disabledMap?.[kind]) ? [...disabledMap![kind]!] : [];
+    const idx = current.indexOf(token);
+    if (idx >= 0) {
+      current.splice(idx, 1);
+    } else {
+      current.push(token);
+    }
+    return {
+      ...(disabledMap || {}),
+      [kind]: current,
+    };
+  }
+
+  private static markDisabledItems(
+    inherited: InheritedParamItem[],
+    disabledTokens: string[] | undefined,
+    caseInsensitive: boolean
+  ): void {
+    if (!Array.isArray(disabledTokens) || disabledTokens.length === 0) return;
+    const disabledSet = new Set(disabledTokens);
+    for (const item of inherited) {
+      if (disabledSet.has(this.getInheritedItemToken(item, caseInsensitive))) {
+        item.is_checked = -1;
+      }
+    }
+  }
+
   public static isHttp2HopByHopHeader(key: string): boolean {
     return HTTP2_HOP_BY_HOP_HEADERS.has((key || '').trim().toLowerCase());
   }
@@ -151,6 +195,7 @@ export class ParamUtils {
           data_type: item.data_type || (item.type === 'file' ? 'file' : 'string'),
           is_required: item.is_required || 0,
           source: 'global',
+          sourceId: 'global',
           sourceName: kindLabels[kind].title,
           description: item.description || kindLabels[kind].desc,
           is_checked: 1,
@@ -170,6 +215,7 @@ export class ParamUtils {
           data_type: item.data_type || (item.type === 'file' ? 'file' : 'string'),
           is_required: item.is_required || 0,
           source: 'folder',
+          sourceId: anc.id,
           sourceName,
           description: item.description || defaultDesc,
           is_checked: 1,
@@ -192,6 +238,7 @@ export class ParamUtils {
         return {
           auth,
           source: 'folder',
+          sourceId: anc.id,
           sourceName: anc.isRoot ? '根目录认证' : `目录认证: ${anc.name}`,
         };
       }
@@ -200,6 +247,7 @@ export class ParamUtils {
       return {
         auth: globalParams.auth,
         source: 'global',
+        sourceId: 'global',
         sourceName: '全局认证',
       };
     }
@@ -236,6 +284,7 @@ export class ParamUtils {
   private static appendAuthDerivedParams(
     auth: ApiDetail['request']['auth'] | undefined,
     srcType: 'auth' | 'folder' | 'global',
+    srcId: string,
     prefix: string,
     isFromParent: boolean,
     headers: InheritedParamItem[],
@@ -248,6 +297,7 @@ export class ParamUtils {
         value: `Bearer ${auth.bearer.token}`,
         data_type: 'string',
         source: srcType,
+        sourceId: srcId,
         sourceName: `${prefix} (Bearer Token)`,
         description: isFromParent ? `继承自${prefix} (Bearer)` : '由接口 Auth 配置自动生成鉴权头',
         is_checked: 1,
@@ -258,6 +308,7 @@ export class ParamUtils {
         value: `Basic (Base64 [${auth.basic.username}:***])`,
         data_type: 'string',
         source: srcType,
+        sourceId: srcId,
         sourceName: `${prefix} (Basic Auth)`,
         description: isFromParent ? `继承自${prefix} (Basic)` : '由接口 Auth 用户名密码自动 Base64 编码注入',
         is_checked: 1,
@@ -269,6 +320,7 @@ export class ParamUtils {
           value: auth.apikey.value || '',
           data_type: 'string',
           source: srcType,
+          sourceId: srcId,
           sourceName: `${prefix} (API Key Header)`,
           description: isFromParent ? `继承自${prefix} (API Key)` : '由接口 Auth ApiKey 自动注入请求头',
           is_checked: 1,
@@ -279,6 +331,7 @@ export class ParamUtils {
           value: auth.apikey.value || '',
           data_type: 'string',
           source: srcType,
+          sourceId: srcId,
           sourceName: `${prefix} (API Key Query)`,
           description: isFromParent ? `继承自${prefix} (API Key)` : '由接口 Auth ApiKey 自动追加 URL 参数',
           is_checked: 1,
@@ -328,16 +381,29 @@ export class ParamUtils {
     const ownAuth = folderRequest?.auth;
     if (!ownAuth || ownAuth.type === 'inherit') {
       if (inheritedAuth) {
-        this.appendAuthDerivedParams(inheritedAuth.auth, inheritedAuth.source, inheritedAuth.sourceName, true, headers, query);
+        this.appendAuthDerivedParams(
+          inheritedAuth.auth,
+          inheritedAuth.source,
+          inheritedAuth.sourceId || inheritedAuth.source,
+          inheritedAuth.sourceName,
+          true,
+          headers,
+          query
+        );
       }
     } else if (ownAuth.type !== 'none') {
-      this.appendAuthDerivedParams(ownAuth, 'auth', '目录认证', false, headers, query);
+      this.appendAuthDerivedParams(ownAuth, 'auth', 'auth', '目录认证', false, headers, query);
     }
 
     this.markOverriddenItems(headers, folderRequest?.header?.parameter, true);
     this.markOverriddenItems(query, folderRequest?.query?.parameter, false);
     this.markOverriddenItems(body, folderRequest?.body?.parameter, false);
     this.markOverriddenItems(cookie, folderRequest?.cookie?.parameter, false);
+
+    this.markDisabledItems(headers, folderRequest?.disabled_inherited?.header, true);
+    this.markDisabledItems(query, folderRequest?.disabled_inherited?.query, false);
+    this.markDisabledItems(body, folderRequest?.disabled_inherited?.body, false);
+    this.markDisabledItems(cookie, folderRequest?.disabled_inherited?.cookie, false);
 
     return {
       headers,
@@ -372,10 +438,18 @@ export class ParamUtils {
     const apiAuth = api.request?.auth;
     if (apiAuth?.type === 'inherit') {
       if (inheritedAuth) {
-        this.appendAuthDerivedParams(inheritedAuth.auth, inheritedAuth.source, inheritedAuth.sourceName, true, headers, query);
+        this.appendAuthDerivedParams(
+          inheritedAuth.auth,
+          inheritedAuth.source,
+          inheritedAuth.sourceId || inheritedAuth.source,
+          inheritedAuth.sourceName,
+          true,
+          headers,
+          query
+        );
       }
     } else if (apiAuth && apiAuth.type !== 'none') {
-      this.appendAuthDerivedParams(apiAuth, 'auth', 'Auth', false, headers, query);
+      this.appendAuthDerivedParams(apiAuth, 'auth', 'auth', 'Auth', false, headers, query);
     }
 
     // 3. System Protocol Headers
@@ -385,6 +459,7 @@ export class ParamUtils {
         value: 'text/event-stream',
         data_type: 'string',
         source: 'system',
+        sourceId: 'system',
         sourceName: 'SSE 协议标准',
         description: '流式事件流必须的协商请求头',
         is_checked: 1,
@@ -394,6 +469,7 @@ export class ParamUtils {
         value: 'no-cache',
         data_type: 'string',
         source: 'system',
+        sourceId: 'system',
         sourceName: '系统防缓存',
         description: '确保实时接收数据流',
         is_checked: 1,
@@ -405,6 +481,7 @@ export class ParamUtils {
         value: 'mypost/1.0 (Desktop; Offline)',
         data_type: 'string',
         source: 'system',
+        sourceId: 'system',
         sourceName: '客户端身份标识',
         description: '系统预设客户端 User-Agent',
         is_checked: 1,
@@ -417,6 +494,7 @@ export class ParamUtils {
           value: 'application/json',
           data_type: 'string',
           source: 'system',
+          sourceId: 'system',
           sourceName: '请求体类型推导',
           description: '根据 Body Mode (JSON) 自动注入的内容格式头',
           is_checked: 1,
@@ -427,6 +505,7 @@ export class ParamUtils {
           value: 'application/x-www-form-urlencoded',
           data_type: 'string',
           source: 'system',
+          sourceId: 'system',
           sourceName: '表单类型推导',
           description: '根据 Body Mode (URL-Encoded) 自动注入的内容格式头',
           is_checked: 1,
@@ -443,6 +522,12 @@ export class ParamUtils {
         : api.request?.body?.parameter;
     this.markOverriddenItems(body, bodyExplicitItems, false);
     this.markOverriddenItems(cookie, api.request?.cookie?.parameter, false);
+
+    // 5. Mark explicitly unchecked inherited items on this API
+    this.markDisabledItems(headers, api.request?.disabled_inherited?.header, true);
+    this.markDisabledItems(query, api.request?.disabled_inherited?.query, false);
+    this.markDisabledItems(body, api.request?.disabled_inherited?.body, false);
+    this.markDisabledItems(cookie, api.request?.disabled_inherited?.cookie, false);
 
     return {
       headers,
@@ -476,9 +561,15 @@ export class ParamUtils {
     kind: 'header' | 'query' | 'body' | 'cookie',
     ancestors: Array<{ id: string; name: string; isRoot: boolean }>,
     folderDetailsCache: Record<string, any>,
-    globalParams?: GlobalParams
+    globalParams?: GlobalParams,
+    disabledTokens?: string[]
   ): KeyValueItem[] {
     const items: KeyValueItem[] = [];
+    const caseInsensitive = kind === 'header';
+    const disabledSet = new Set(disabledTokens || []);
+    const isEnabledInherited = (source: 'global' | 'folder', sourceId: string, key: string) =>
+      disabledSet.size === 0 || !disabledSet.has(this.getInheritedItemToken({ source, sourceId, key }, caseInsensitive));
+
     const rawGlobal =
       kind === 'header'
         ? globalParams?.header
@@ -488,12 +579,67 @@ export class ParamUtils {
         ? globalParams?.body
         : globalParams?.cookie;
     if (Array.isArray(rawGlobal)) {
-      items.push(...rawGlobal.filter((i: any) => this.isParamChecked(i) && i?.key));
+      items.push(
+        ...rawGlobal.filter(
+          (i: any) => this.isParamChecked(i) && i?.key && isEnabledInherited('global', 'global', i.key)
+        )
+      );
     }
     for (const anc of ancestors) {
-      items.push(...this.extractFolderGroupItems(folderDetailsCache[anc.id], kind));
+      items.push(
+        ...this.extractFolderGroupItems(folderDetailsCache[anc.id], kind).filter((i) =>
+          isEnabledInherited('folder', anc.id, i.key)
+        )
+      );
     }
     return items;
+  }
+
+  /**
+   * Returns true if the given API defines non-empty request body parameters/content.
+   */
+  public static hasBodyParams(api?: ApiDetail | null): boolean {
+    const body = api?.request?.body;
+    if (!body || !body.mode || body.mode === 'none') {
+      return false;
+    }
+
+    const hasKvItems = (items?: KeyValueItem[]): boolean =>
+      Array.isArray(items) &&
+      items.some((item) =>
+        Boolean(
+          item &&
+            (item.key?.trim() ||
+              item.value?.trim() ||
+              item.file_path?.trim() ||
+              item.file_name?.trim())
+        )
+      );
+
+    switch (body.mode) {
+      case 'form-data':
+        return hasKvItems(body.parameter) || hasKvItems((body as any).form_data);
+      case 'urlencoded':
+        return hasKvItems(body.urlencoded) || hasKvItems(body.parameter);
+      case 'json':
+        return Boolean((body.raw_json ?? body.raw ?? '').trim());
+      case 'raw': {
+        const rawType = body.raw_type || 'json';
+        const rawContent =
+          rawType === 'json'
+            ? body.raw_json ?? body.raw ?? ''
+            : rawType === 'xml'
+            ? body.raw_xml ?? body.raw ?? ''
+            : body.raw_text ?? body.raw ?? '';
+        return Boolean(rawContent.trim());
+      }
+      case 'msgpack':
+        return Boolean((body.msgpack_raw ?? body.raw ?? '').trim());
+      case 'binary':
+        return Boolean((body.binary_file || body.raw || '').trim());
+      default:
+        return false;
+    }
   }
 
   /**
@@ -510,18 +656,19 @@ export class ParamUtils {
     const effectiveParentId = this.getEffectiveParentId(api, treeItems);
     const ancestors = this.getTopDownAncestors(treeItems, effectiveParentId, true);
 
+    const disabledInherited = api.request?.disabled_inherited;
     const mergedHeaders = this.mergeKvLayer(
-      this.collectRawGroupForMerge('header', ancestors, folderDetailsCache, globalParams),
+      this.collectRawGroupForMerge('header', ancestors, folderDetailsCache, globalParams, disabledInherited?.header),
       api.request?.header?.parameter || [],
       true
     );
     const mergedQuery = this.mergeKvLayer(
-      this.collectRawGroupForMerge('query', ancestors, folderDetailsCache, globalParams),
+      this.collectRawGroupForMerge('query', ancestors, folderDetailsCache, globalParams, disabledInherited?.query),
       api.request?.query?.parameter || [],
       false
     );
     const mergedCookies = this.mergeKvLayer(
-      this.collectRawGroupForMerge('cookie', ancestors, folderDetailsCache, globalParams),
+      this.collectRawGroupForMerge('cookie', ancestors, folderDetailsCache, globalParams, disabledInherited?.cookie),
       api.request?.cookie?.parameter || [],
       false
     );
@@ -529,7 +676,13 @@ export class ParamUtils {
     // Body parameters (global + ancestor folders, only apply when body mode is form-data or urlencoded, per PRD §4.5)
     let mergedBody = api.request?.body;
     const bodyMode = api.request?.body?.mode;
-    const inheritedBodyItems = this.collectRawGroupForMerge('body', ancestors, folderDetailsCache, globalParams);
+    const inheritedBodyItems = this.collectRawGroupForMerge(
+      'body',
+      ancestors,
+      folderDetailsCache,
+      globalParams,
+      disabledInherited?.body
+    );
     if (inheritedBodyItems.length > 0 && (bodyMode === 'form-data' || bodyMode === 'urlencoded')) {
       const hasUrlencodedList =
         bodyMode === 'urlencoded' && Array.isArray(api.request?.body?.urlencoded) && api.request.body.urlencoded.length > 0;
@@ -546,10 +699,27 @@ export class ParamUtils {
 
     // Auth inheritance ('inherit' -> nearest ancestor folder -> root '0' -> globalParams.auth)
     let resolvedAuth = api.request?.auth;
-    if (resolvedAuth?.type === 'inherit') {
-      const inheritedAuth = this.resolveInheritedAuth(ancestors, folderDetailsCache, globalParams);
-      if (inheritedAuth) {
-        resolvedAuth = inheritedAuth.auth;
+    const authOrigin =
+      resolvedAuth?.type === 'inherit'
+        ? this.resolveInheritedAuth(ancestors, folderDetailsCache, globalParams)
+        : null;
+    if (resolvedAuth?.type === 'inherit' && authOrigin) {
+      resolvedAuth = authOrigin.auth;
+    }
+    if (resolvedAuth && resolvedAuth.type !== 'none' && resolvedAuth.type !== 'inherit') {
+      const authSrc = authOrigin ? authOrigin.source : 'auth';
+      const authSrcId = authOrigin ? (authOrigin.sourceId || authOrigin.source) : 'auth';
+      if (resolvedAuth.type === 'bearer' || resolvedAuth.type === 'basic') {
+        const disabledHeaderSet = new Set(disabledInherited?.header || []);
+        if (disabledHeaderSet.has(this.getInheritedItemToken({ source: authSrc, sourceId: authSrcId, key: 'Authorization' }, true))) {
+          resolvedAuth = { type: 'none' };
+        }
+      } else if (resolvedAuth.type === 'apikey' && resolvedAuth.apikey?.key) {
+        const isHeader = resolvedAuth.apikey.in === 'header';
+        const disabledSet = new Set((isHeader ? disabledInherited?.header : disabledInherited?.query) || []);
+        if (disabledSet.has(this.getInheritedItemToken({ source: authSrc, sourceId: authSrcId, key: resolvedAuth.apikey.key }, isHeader))) {
+          resolvedAuth = { type: 'none' };
+        }
       }
     }
 

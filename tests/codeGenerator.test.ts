@@ -436,6 +436,42 @@ describe('CodeGenerator Engine', () => {
       const wsBrowser = CodeGenerator.generate(wsApi, 'ws-browser', '', vars);
       expect(wsBrowser).toContain('ws.send("{\\"action\\": \\"greet\\", \\"user\\": \\"john_doe\\"}");');
     });
+
+    it('should encode Basic Auth credentials without relying on Node Buffer (browser-safe & UTF-8)', () => {
+      const basicApi: ApiDetail = {
+        ...sampleApi,
+        request: {
+          ...sampleApi.request,
+          auth: {
+            type: 'basic',
+            basic: {
+              username: '{{user}}',
+              password: '{{pass}}',
+            },
+          },
+        },
+      };
+
+      const originalBuffer = globalThis.Buffer;
+      // Simulate browser/renderer environment where global Buffer is undefined
+      (globalThis as any).Buffer = undefined;
+      try {
+        const asciiCurl = CodeGenerator.generate(basicApi, 'curl', '', {
+          user: 'alice',
+          pass: 's3cr3t',
+        });
+        expect(asciiCurl).toContain('-H "Authorization: Basic YWxpY2U6czNjcjN0"');
+
+        const utf8Curl = CodeGenerator.generate(basicApi, 'curl', '', {
+          user: '用户',
+          pass: '密码!',
+        });
+        const expectedUtf8 = originalBuffer.from('用户:密码!', 'utf-8').toString('base64');
+        expect(utf8Curl).toContain(`-H "Authorization: Basic ${expectedUtf8}"`);
+      } finally {
+        (globalThis as any).Buffer = originalBuffer;
+      }
+    });
   });
 });
 

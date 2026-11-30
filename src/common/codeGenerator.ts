@@ -1,5 +1,6 @@
 import { ApiDetail, HttpMethod, KeyValueItem } from './types';
 import { UrlUtils } from './urlUtils';
+import { encodeUtf8ToBase64 } from './responseUtils';
 
 export type SupportedLanguage =
   | 'curl'
@@ -251,7 +252,7 @@ export class CodeGenerator {
     } else if (auth?.type === 'basic' && auth.basic?.username) {
       const u = this.interpolate(auth.basic.username, variables);
       const p = this.interpolate(auth.basic.password || '', variables);
-      const basicStr = Buffer.from(`${u}:${p}`).toString('base64');
+      const basicStr = encodeUtf8ToBase64(`${u}:${p}`);
       headers['Authorization'] = `Basic ${basicStr}`;
     } else if (auth?.type === 'apikey' && auth.apikey?.key && auth.apikey?.value) {
       const k = this.interpolate(auth.apikey.key, variables);

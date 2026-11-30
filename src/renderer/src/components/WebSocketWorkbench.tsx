@@ -34,7 +34,7 @@ import {
   Folder,
 } from 'lucide-react';
 import { ApiDetail, ApiTreeNode, GlobalParams, KeyValueItem, WebSocketConfig } from '../../../common/types';
-import { ParamUtils } from '../../../common/paramUtils';
+import { InheritedParamItem, ParamUtils } from '../../../common/paramUtils';
 import { UrlUtils } from '../../../common/urlUtils';
 import { DataImporters } from '../../../common/importers';
 import { VariableItem, VariableInput } from './VariableInput';
@@ -138,6 +138,16 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
   const { headers: inheritedHeaders, query: inheritedQuery } = React.useMemo(() => {
     return ParamUtils.computeImplicitParams(api, treeItems, folderDetails, { isWs: true, globalParams });
   }, [api, treeItems, folderDetails, globalParams]);
+
+  const handleToggleInherited = (kind: 'header' | 'query', item: InheritedParamItem) => {
+    onChange({
+      ...api,
+      request: {
+        ...api.request,
+        disabled_inherited: ParamUtils.toggleDisabledInherited(api.request?.disabled_inherited, kind, item),
+      },
+    });
+  };
 
   // Current folder name lookup
   const currentFolderName = React.useMemo(() => {
@@ -647,7 +657,7 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
               (p) => isItemChecked(p) && p.key === key && (p.value || '') === val
             );
             const hasInInherited = inheritedQuery.some(
-              (p) => !p.overridden && p.key === key && (p.value || '') === val
+              (p) => !p.overridden && p.is_checked !== -1 && p.key === key && (p.value || '') === val
             );
             if (!hasInDirect && !hasInInherited) {
               urlObj.searchParams.append(key, val);
@@ -655,9 +665,9 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
           });
         }
 
-        // Append inherited query params first (if not overridden)
+        // Append inherited query params first (if not overridden or disabled)
         for (const inh of inheritedQuery) {
-          if (!inh.overridden && inh.key) {
+          if (!inh.overridden && inh.is_checked !== -1 && inh.key) {
             const k = withInterpolation ? interpolate(inh.key) : inh.key;
             const v = withInterpolation ? interpolate(inh.value || '') : (inh.value || '');
             urlObj.searchParams.append(k, v);
@@ -687,10 +697,8 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
         }
 
         // Auth ApiKey in query (supports 'inherit' -> globalParams.auth)
-        let auth = api.request?.auth;
-        if (auth?.type === 'inherit' && globalParams?.auth && globalParams.auth.type !== 'inherit') {
-          auth = globalParams.auth;
-        }
+        const mergedWsApi = ParamUtils.mergeApiWithFolderParams(api, treeItems, folderDetails, globalParams);
+        const auth = mergedWsApi.request?.auth;
         if (auth?.type === 'apikey' && auth.apikey?.key && auth.apikey?.value) {
           if (auth.apikey.in === 'query') {
             const k = withInterpolation ? interpolate(auth.apikey.key) : auth.apikey.key;
@@ -705,7 +713,7 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
         let fallback = cleanFallback;
         const extraPairs: string[] = [];
         for (const inh of inheritedQuery) {
-          if (!inh.overridden && inh.key) {
+          if (!inh.overridden && inh.is_checked !== -1 && inh.key) {
             const k = withInterpolation ? interpolate(inh.key) : inh.key;
             const v = withInterpolation ? interpolate(inh.value || '') : (inh.value || '');
             extraPairs.push(`${encodeURIComponent(k)}=${encodeURIComponent(v)}`);
@@ -1316,6 +1324,7 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
                   }
                   inheritedItems={inheritedHeaders}
                   inheritedTitle="公共参数 (Header)"
+                  onToggleInherited={(item) => handleToggleInherited('header', item)}
                   keyPlaceholder="请求头 (Header)"
                   valuePlaceholder="值 (Value)"
                   availableVars={availableVars}
@@ -1330,6 +1339,7 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
                   onChange={handleQueryParamsChange}
                   inheritedItems={inheritedQuery}
                   inheritedTitle="公共参数 (Query)"
+                  onToggleInherited={(item) => handleToggleInherited('query', item)}
                   keyPlaceholder="参数名 (Key)"
                   valuePlaceholder="参数值 (Value)"
                   availableVars={availableVars}
@@ -2100,7 +2110,7 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
                 <div className="space-y-2">
                   <span className="text-xs text-gray-400 font-medium">URL 查询参数 (Query):</span>
                   {(api.request?.query?.parameter || []).filter((p) => isItemChecked(p) && p.key).length === 0 &&
-                  inheritedQuery.filter((q) => !q.overridden && q.key).length === 0 ? (
+                  inheritedQuery.filter((q) => !q.overridden && q.is_checked !== -1 && q.key).length === 0 ? (
                     <div className="text-xs text-gray-500 italic p-2 bg-subtle/50 rounded">无查询参数</div>
                   ) : (
                     <div className="rounded border border-line overflow-hidden">
@@ -2114,7 +2124,7 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
                         </thead>
                         <tbody className="divide-y divide-line/40">
                           {inheritedQuery
-                            .filter((q) => !q.overridden && q.key)
+                            .filter((q) => !q.overridden && q.is_checked !== -1 && q.key)
                             .map((q, i) => {
                               const resolvedKey = interpolate(q.key);
                               const resolvedVal = interpolate(q.value || '');
@@ -2178,7 +2188,7 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
                 <div className="space-y-2 pt-2">
                   <span className="text-xs text-gray-400 font-medium">请求头 (Headers):</span>
                   {(api.request?.header?.parameter || []).filter((h) => isItemChecked(h) && h.key).length === 0 &&
-                  inheritedHeaders.filter((h) => !h.overridden && h.key).length === 0 ? (
+                  inheritedHeaders.filter((h) => !h.overridden && h.is_checked !== -1 && h.key).length === 0 ? (
                     <div className="text-xs text-gray-500 italic p-2 bg-subtle/50 rounded">无自定义请求头</div>
                   ) : (
                     <div className="rounded border border-line overflow-hidden">
@@ -2192,7 +2202,7 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
                         </thead>
                         <tbody className="divide-y divide-line/40">
                           {inheritedHeaders
-                            .filter((h) => !h.overridden && h.key)
+                            .filter((h) => !h.overridden && h.is_checked !== -1 && h.key)
                             .map((h, i) => {
                               const resolvedKey = interpolate(h.key);
                               const resolvedVal = interpolate(h.value || '');
