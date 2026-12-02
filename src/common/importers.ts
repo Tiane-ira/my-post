@@ -823,11 +823,68 @@ export class DataImporters {
   }
 
   /**
+   * Recursively dereferences internal JSON Pointer ($ref: "#/...") in place on a cloned object,
+   * guarding against circular references.
+   */
+  private static dereferenceLocalRefs(root: any): any {
+    const resolve = (node: any, activeRefs: Set<string>, depth: number): any => {
+      if (!node || typeof node !== 'object' || depth > 24) return node;
+      if (Array.isArray(node)) {
+        return node.map((item) => resolve(item, activeRefs, depth + 1));
+      }
+      if (typeof node.$ref === 'string' && node.$ref.startsWith('#/')) {
+        const ref = node.$ref;
+        if (activeRefs.has(ref)) {
+          return node;
+        }
+        const target = this.resolveRef(root, ref);
+        if (target && typeof target === 'object') {
+          const nextRefs = new Set(activeRefs);
+          nextRefs.add(ref);
+          const resolvedTarget = resolve(target, nextRefs, depth + 1);
+          // Preserve sibling properties if any (OpenAPI 3.1)
+          const siblings: Record<string, any> = {};
+          for (const [k, v] of Object.entries(node)) {
+            if (k !== '$ref') siblings[k] = resolve(v, nextRefs, depth + 1);
+          }
+          return Object.keys(siblings).length > 0 && !Array.isArray(resolvedTarget)
+            ? { ...resolvedTarget, ...siblings }
+            : resolvedTarget;
+        }
+        return node;
+      }
+      const out: Record<string, any> = {};
+      for (const [k, v] of Object.entries(node)) {
+        out[k] = resolve(v, activeRefs, depth + 1);
+      }
+      return out;
+    };
+    return resolve(root, new Set<string>(), 0);
+  }
+
+  /**
    * Asynchronous Swagger 2.0 & OpenAPI 3.x document parser
-   * Safe for browser environments (delegates to parseApiDoc)
+   * Safe for browser environments (parses YAML/JSON and dereferences local $refs)
    */
   public static async parseApiDocAsync(content: string): Promise<ParsedApiDocResult> {
-    return this.parseApiDoc(content);
+    const cleanContent = (content || '').trim().replace(/^\uFEFF/, '');
+    let obj: any;
+    try {
+      obj = YAML.parse(cleanContent);
+    } catch {
+      try {
+        obj = JSON.parse(cleanContent);
+      } catch (err: any) {
+        throw new Error(`无法解析文档内容为 JSON 或 YAML: ${err.message || err}`);
+      }
+    }
+
+    if (!obj || typeof obj !== 'object') {
+      throw new Error('无效的接口文档内容');
+    }
+
+    const dereferenced = this.dereferenceLocalRefs(obj);
+    return this.parseApiDocFromObject(dereferenced);
   }
 
   /**

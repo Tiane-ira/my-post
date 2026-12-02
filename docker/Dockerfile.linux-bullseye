@@ -1,0 +1,34 @@
+FROM debian:bullseye
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV APPIMAGE_EXTRACT_AND_RUN=1
+
+# Debian 11 (Bullseye, glibc 2.31) - switch to archive mirrors if standard mirrors fail
+RUN sed -i 's|http://deb.debian.org|http://archive.debian.org|g; s|http://security.debian.org|http://archive.debian.org/debian-security|g' /etc/apt/sources.list || true; \
+    apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates \
+      curl \
+      wget \
+      file \
+      pkg-config \
+      build-essential \
+      libssl-dev \
+      libgtk-3-dev \
+      libwebkit2gtk-4.0-dev \
+      libayatana-appindicator3-dev \
+      librsvg2-dev \
+      libglib2.0-dev \
+      patchelf \
+      xdg-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Node.js 22 LTS (supported cleanly on glibc 2.31)
+RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && apt-get install -y nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Rust stable toolchain
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+ENV PATH="/root/.cargo/bin:${PATH}"
+
+WORKDIR /app

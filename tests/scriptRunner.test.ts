@@ -1,48 +1,48 @@
 import { describe, it, expect } from 'vitest';
-import { ScriptRunner } from '../src/main/scriptRunner';
+import { ScriptSandbox } from '../src/renderer/src/utils/scriptSandbox';
 
-describe('ScriptRunner Sandbox Engine', () => {
+describe('ScriptSandbox Engine', () => {
   describe('Pre-request Script Execution', () => {
-    it('should set and get environment variables via pm.environment', () => {
+    it('should set and get environment variables via pm.environment', async () => {
       const script = `
         pm.environment.set("token", "abc-xyz-123");
         pm.environment.set("timestamp", 1700000000);
       `;
-      const res = ScriptRunner.runPreScript(script, { env: {}, globals: {} });
+      const res = await ScriptSandbox.runPreScript(script, { env: {}, globals: {} });
       expect(res.env['token']).toBe('abc-xyz-123');
       expect(res.env['timestamp']).toBe('1700000000');
     });
 
-    it('should set global variables via pm.globals', () => {
+    it('should set global variables via pm.globals', async () => {
       const script = `
         pm.globals.set("globalDomain", "https://api.test.com");
       `;
-      const res = ScriptRunner.runPreScript(script, { env: {}, globals: {} });
+      const res = await ScriptSandbox.runPreScript(script, { env: {}, globals: {} });
       expect(res.globals['globalDomain']).toBe('https://api.test.com');
     });
 
-    it('should capture console.log output into logs array', () => {
+    it('should capture console.log output into logs array', async () => {
       const script = `
         console.log("Starting test setup");
         console.log("Generated id:", 42);
         console.warn("Watch out");
       `;
-      const res = ScriptRunner.runPreScript(script, { env: {}, globals: {} });
+      const res = await ScriptSandbox.runPreScript(script, { env: {}, globals: {} });
       expect(res.logs.length).toBe(3);
       expect(res.logs[0]).toBe('Starting test setup');
       expect(res.logs[1]).toBe('Generated id: 42');
       expect(res.logs[2]).toContain('[WARN] Watch out');
     });
 
-    it('should gracefully handle syntax errors in pre-scripts without throwing', () => {
+    it('should gracefully handle syntax errors in pre-scripts without throwing', async () => {
       const script = `this is invalid js syntax %%% !!!`;
-      const res = ScriptRunner.runPreScript(script, { env: {}, globals: {} });
+      const res = await ScriptSandbox.runPreScript(script, { env: {}, globals: {} });
       expect(res.logs.some((l) => l.includes('[Script Error]'))).toBe(true);
     });
   });
 
   describe('Post-response Tests & Assertions', () => {
-    it('should evaluate pm.response.to.have.status correctly', () => {
+    it('should evaluate pm.response.to.have.status correctly', async () => {
       const script = `
         pm.test("Status is 200", function () {
           pm.response.to.have.status(200);
@@ -58,14 +58,14 @@ describe('ScriptRunner Sandbox Engine', () => {
         rawText: '{"code":0}',
         data: { code: 0 },
       };
-      const res = ScriptRunner.runTests(script, response, { env: {}, globals: {} });
+      const res = await ScriptSandbox.runTests(script, response, { env: {}, globals: {} });
       expect(res.tests.length).toBe(2);
       expect(res.tests[0].passed).toBe(true);
       expect(res.tests[1].passed).toBe(false);
-      expect(res.tests[1].message.toLowerCase()).toContain('404 but got 200');
+      expect((res.tests[1].message || '').toLowerCase()).toContain('404 but got 200');
     });
 
-    it('should evaluate pm.expect equality and comparisons', () => {
+    it('should evaluate pm.expect equality and comparisons', async () => {
       const script = `
         pm.test("Check data code and message", function () {
           var res = pm.response.json();
@@ -83,13 +83,13 @@ describe('ScriptRunner Sandbox Engine', () => {
         rawText: '{"code":0,"message":"success"}',
         data: { code: 0, message: 'success' },
       };
-      const res = ScriptRunner.runTests(script, response, { env: {}, globals: {} });
+      const res = await ScriptSandbox.runTests(script, response, { env: {}, globals: {} });
       expect(res.tests.length).toBe(2);
       expect(res.tests[0].passed).toBe(true);
       expect(res.tests[1].passed).toBe(true);
     });
 
-    it('should evaluate property existence and type checks', () => {
+    it('should evaluate property existence and type checks', async () => {
       const script = `
         pm.test("Check object properties", function () {
           var res = pm.response.json();
@@ -104,12 +104,12 @@ describe('ScriptRunner Sandbox Engine', () => {
         rawText: '{"token":"xyz789","count":10}',
         data: { token: 'xyz789', count: 10 },
       };
-      const res = ScriptRunner.runTests(script, response, { env: {}, globals: {} });
+      const res = await ScriptSandbox.runTests(script, response, { env: {}, globals: {} });
       expect(res.tests.length).toBe(1);
       expect(res.tests[0].passed).toBe(true);
     });
 
-    it('should allow extracting response tokens and updating environment', () => {
+    it('should allow extracting response tokens and updating environment', async () => {
       const script = `
         var res = pm.response.json();
         pm.environment.set("savedToken", res.token);
@@ -121,7 +121,7 @@ describe('ScriptRunner Sandbox Engine', () => {
         rawText: '{"token":"bearer-abc-999"}',
         data: { token: 'bearer-abc-999' },
       };
-      const res = ScriptRunner.runTests(script, response, { env: {}, globals: {} });
+      const res = await ScriptSandbox.runTests(script, response, { env: {}, globals: {} });
       expect(res.env['savedToken']).toBe('bearer-abc-999');
     });
   });

@@ -5,6 +5,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { FeedbackProvider } from './components/FeedbackContext';
 import './index.css';
 import { applyTheme, getStoredThemeMode } from './utils/themeManager';
+import { initTauriBridge } from './bridge/tauriBridge';
 
 applyTheme(getStoredThemeMode());
 
@@ -26,12 +27,22 @@ if (typeof window !== 'undefined') {
   });
 }
 
-ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
-  <React.StrictMode>
-    <ErrorBoundary>
-      <FeedbackProvider>
-        <App />
-      </FeedbackProvider>
-    </ErrorBoundary>
-  </React.StrictMode>
-);
+async function bootstrap() {
+  await initTauriBridge();
+
+  ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
+    <React.StrictMode>
+      <ErrorBoundary>
+        <FeedbackProvider>
+          <App />
+        </FeedbackProvider>
+      </ErrorBoundary>
+    </React.StrictMode>
+  );
+
+  requestAnimationFrame(() => {
+    (window as any).mypostAPI?.showMainWindow?.().catch?.(() => {});
+  });
+}
+
+bootstrap();

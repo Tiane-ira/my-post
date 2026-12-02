@@ -45,6 +45,7 @@ import { JsonCodeEditor } from './JsonCodeEditor';
 import { CodeDrawer } from './CodeDrawer';
 import { MoveToModal } from './MoveToModal';
 import { formatResponseText } from '../../../common/responseFormatter';
+import { encodeUtf8ToBase64 } from '../../../common/responseUtils';
 
 export interface WsMessageItem {
   id: string;
@@ -447,9 +448,45 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
   };
 
   const wsRef = useRef<WebSocket | null>(null);
+  const wsConnIdRef = useRef<string | null>(null);
+  const wsCleanupsRef = useRef<Array<() => void>>([]);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<any>(null);
   const heartbeatTimerRef = useRef<any>(null);
+
+  const cleanupWsListeners = () => {
+    for (const fn of wsCleanupsRef.current) {
+      try {
+        fn();
+      } catch {}
+    }
+    wsCleanupsRef.current = [];
+  };
+
+  const closeActiveWs = (code = 1000, reason = 'Closed') => {
+    cleanupWsListeners();
+    if (wsConnIdRef.current && window.mypostAPI?.wsDisconnect) {
+      const id = wsConnIdRef.current;
+      wsConnIdRef.current = null;
+      window.mypostAPI.wsDisconnect(id, code, reason).catch(() => {});
+    }
+    if (wsRef.current) {
+      wsRef.current.close(code, reason);
+      wsRef.current = null;
+    }
+  };
+
+  const sendActiveWs = async (msg: string) => {
+    if (wsConnIdRef.current && window.mypostAPI?.wsSend) {
+      await window.mypostAPI.wsSend(wsConnIdRef.current, msg);
+      return;
+    }
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(msg);
+      return;
+    }
+    throw new Error('WebSocket 未连接');
+  };
 
   // Performance & Capacity Refs
   const msgSeqRef = useRef<number>(0);
@@ -494,13 +531,14 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
   useEffect(() => {
     if (status === 'connected' && heartbeatEnabled && heartbeatInterval > 0) {
       heartbeatTimerRef.current = setInterval(() => {
-        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-          try {
-            wsRef.current.send(heartbeatMsg);
-            appendMessage('send', heartbeatMsg);
-          } catch (e) {
-            console.error('Heartbeat send failed:', e);
-          }
+        if (wsConnIdRef.current || (wsRef.current && wsRef.current.readyState === WebSocket.OPEN)) {
+          sendActiveWs(heartbeatMsg)
+            .then(() => {
+              appendMessage('send', heartbeatMsg);
+            })
+            .catch((e) => {
+              console.error('Heartbeat send failed:', e);
+            });
         }
       }, heartbeatInterval * 1000);
     } else {
@@ -513,10 +551,7 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
 
   // Clean up on unmount or api change: disconnect and clear messages to avoid data crosstalk
   useEffect(() => {
-    if (wsRef.current) {
-      wsRef.current.close(1000, 'API switched');
-      wsRef.current = null;
-    }
+    closeActiveWs(1000, 'API switched');
     if (timerRef.current) clearInterval(timerRef.current);
     if (heartbeatTimerRef.current) clearInterval(heartbeatTimerRef.current);
     setMessages([]);
@@ -558,10 +593,7 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
     }
 
     return () => {
-      if (wsRef.current) {
-        wsRef.current.close(1000, 'Component unmounted');
-        wsRef.current = null;
-      }
+      closeActiveWs(1000, 'Component unmounted');
       if (timerRef.current) clearInterval(timerRef.current);
       if (heartbeatTimerRef.current) clearInterval(heartbeatTimerRef.current);
     };
@@ -817,12 +849,59 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
     }
   };
 
-  const handleConnect = () => {
-    if (status === 'connected' || status === 'connecting') {
-      if (wsRef.current) {
-        wsRef.current.close(1000, 'User clicked disconnect');
-        wsRef.current = null;
+  const buildWsHeaders = (): Record<string, string> => {
+    const merged = ParamUtils.mergeApiWithFolderParams(api, treeItems, folderDetails, globalParams);
+    const headers: Record<string, string> = {};
+    const headerLookup: Record<string, string> = {};
+
+    for (const h of merged.request?.header?.parameter || []) {
+      if (isItemChecked(h) && h.key) {
+        const rk = interpolate(h.key).trim();
+        const rv = interpolate(h.value || '');
+        const lower = rk.toLowerCase();
+        if (headerLookup[lower] && headerLookup[lower] !== rk) {
+          delete headers[headerLookup[lower]];
+        }
+        headers[rk] = rv;
+        headerLookup[lower] = rk;
       }
+    }
+
+    const cookies = merged.request?.cookie?.parameter || [];
+    if (cookies.length > 0) {
+      const shouldEncode = merged.request?.cookie?.cookie_url_encode === 1;
+      const parts: string[] = [];
+      for (const c of cookies) {
+        if (isItemChecked(c) && c.key) {
+          const ck = interpolate(c.key);
+          const rawCv = interpolate(c.value || '');
+          parts.push(`${ck}=${shouldEncode ? encodeURIComponent(rawCv) : rawCv}`);
+        }
+      }
+      if (parts.length > 0) {
+        headers['Cookie'] = headers['Cookie'] ? `${headers['Cookie']}; ${parts.join('; ')}` : parts.join('; ');
+      }
+    }
+
+    const auth = merged.request?.auth;
+    if (auth) {
+      if (auth.type === 'bearer' && auth.bearer?.token) {
+        headers['Authorization'] = `Bearer ${interpolate(auth.bearer.token)}`;
+      } else if (auth.type === 'basic' && auth.basic) {
+        const u = interpolate(auth.basic.username || '');
+        const p = interpolate(auth.basic.password || '');
+        headers['Authorization'] = `Basic ${encodeUtf8ToBase64(`${u}:${p}`)}`;
+      } else if (auth.type === 'apikey' && auth.apikey?.in === 'header' && auth.apikey?.key) {
+        headers[interpolate(auth.apikey.key)] = interpolate(auth.apikey.value || '');
+      }
+    }
+
+    return headers;
+  };
+
+  const handleConnect = async () => {
+    if (status === 'connected' || status === 'connecting') {
+      closeActiveWs(1000, 'User clicked disconnect');
       setStatus('disconnected');
       return;
     }
@@ -852,6 +931,55 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
         .map((p) => p.trim())
         .filter(Boolean);
 
+      if (window.mypostAPI?.wsConnect) {
+        cleanupWsListeners();
+        const connId = `ws-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        wsConnIdRef.current = connId;
+
+        const headers = buildWsHeaders();
+        const rejectUnauthorized = localStorage.getItem('mypost:ssl:rejectUnauthorized') === 'true';
+
+        wsCleanupsRef.current.push(
+          window.mypostAPI.onWsOpen(connId, () => {
+            if (wsConnIdRef.current !== connId) return;
+            setStatus('connected');
+            setConnectedTime(Date.now());
+            appendMessage('system', `WebSocket 连接建立成功: ${resolved}`, 'connect');
+            toast.success('WebSocket 已连接');
+          }),
+          window.mypostAPI.onWsMessage(connId, (data) => {
+            if (wsConnIdRef.current !== connId) return;
+            appendMessage('receive', typeof data === 'string' ? data : String(data));
+          }),
+          window.mypostAPI.onWsError(connId, (errMsg) => {
+            if (wsConnIdRef.current !== connId) return;
+            setStatus('error');
+            setErrorMessage(errMsg || '连接出现异常');
+            appendMessage('system', `WebSocket 连接发生错误${errMsg ? `: ${errMsg}` : ''}`, 'error');
+            toast.error('WebSocket 连接异常');
+          }),
+          window.mypostAPI.onWsClose(connId, (info) => {
+            if (wsConnIdRef.current !== connId) return;
+            cleanupWsListeners();
+            wsConnIdRef.current = null;
+            setStatus('disconnected');
+            appendMessage(
+              'system',
+              `WebSocket 连接已关闭 (代码: ${info?.code ?? 1000}${info?.reason ? `, 原因: ${info.reason}` : ''})`,
+              'disconnect'
+            );
+          })
+        );
+
+        await window.mypostAPI.wsConnect(connId, {
+          url: resolved,
+          protocols,
+          headers,
+          rejectUnauthorized,
+        });
+        return;
+      }
+
       const ws = protocols.length > 0 ? new WebSocket(resolved, protocols) : new WebSocket(resolved);
       wsRef.current = ws;
 
@@ -867,7 +995,7 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
         appendMessage('receive', text);
       };
 
-      ws.onerror = (err) => {
+      ws.onerror = () => {
         setStatus('error');
         setErrorMessage('连接出现异常');
         appendMessage('system', 'WebSocket 连接发生错误', 'error');
@@ -884,6 +1012,8 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
         wsRef.current = null;
       };
     } catch (err: any) {
+      wsConnIdRef.current = null;
+      cleanupWsListeners();
       setStatus('error');
       setErrorMessage(err.message || '连接失败');
       appendMessage('system', `初始化连接失败: ${err.message || err}`, 'error');
@@ -891,8 +1021,11 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
     }
   };
 
-  const handleSendMessage = () => {
-    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+  const handleSendMessage = async () => {
+    const isConnected =
+      status === 'connected' &&
+      (Boolean(wsConnIdRef.current) || (wsRef.current && wsRef.current.readyState === WebSocket.OPEN));
+    if (!isConnected) {
       toast.error('当前 WebSocket 未连接，无法发送消息');
       return;
     }
@@ -903,7 +1036,7 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
 
     try {
       const msgToSend = interpolate(inputMessage);
-      wsRef.current.send(msgToSend);
+      await sendActiveWs(msgToSend);
       appendMessage('send', msgToSend);
     } catch (err: any) {
       toast.error(`发送失败: ${err.message || err}`);

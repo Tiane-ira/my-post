@@ -226,13 +226,62 @@ describe('Modal Rendering Diagnostics', () => {
   });
 
   it('renders SettingsModal and EnvModal with actual user roaming data', async () => {
-    const { FileDB } = await import('../src/main/fileDB');
-    const fileDB = new FileDB('C:\\Users\\james\\AppData\\Roaming\\mypost');
-    const projects = fileDB.listProjects();
+    const fs = await import('fs');
+    const path = await import('path');
+    const os = await import('os');
+    const userDataDir = path.join(os.homedir(), 'AppData', 'Roaming', 'mypost');
+    const registryPath = path.join(userDataDir, 'offline-projects.json');
+
+    const safeRead = (p: string, fallback: any) => {
+      try {
+        return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf-8')) : fallback;
+      } catch {
+        return fallback;
+      }
+    };
+
+    const rawRegistry = safeRead(registryPath, []);
+    const projects: any[] = Array.isArray(rawRegistry) && rawRegistry.length > 0
+      ? rawRegistry.map((item: any) => {
+          const projDir = item.path || path.join(userDataDir, 'offline-data', item.project_id);
+          const meta = safeRead(path.join(projDir, 'project.json'), {});
+          return {
+            project_id: item.project_id,
+            name: meta.name || item.name || '未命名项目',
+            intro: meta.intro || '',
+            path: projDir,
+            created_at: meta.created_at || item.created_at || new Date().toISOString(),
+            updated_at: meta.updated_at || new Date().toISOString(),
+          };
+        })
+      : [
+          {
+            project_id: 'demo-proj',
+            name: '默认项目',
+            intro: '',
+            path: '',
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          },
+        ];
+
     for (const proj of projects) {
-      const tree = fileDB.getProjectTree(proj.project_id);
-      const envs = fileDB.getEnvs(proj.project_id);
-      const globals = fileDB.getGlobalParams(proj.project_id);
+      const treeData = proj.path ? safeRead(path.join(proj.path, 'apis', 'index.json'), { items: [] }) : { items: [] };
+      const tree = Array.isArray(treeData) ? treeData : (treeData.items || []);
+      const envIndex = proj.path ? safeRead(path.join(proj.path, 'envs', 'index.json'), { list: [] }) : { list: [] };
+      const envEntries = Array.isArray(envIndex) ? envIndex : (envIndex.list || envIndex.items || []);
+      const envs = envEntries.map((e: any) => {
+        const envDetail = proj.path ? safeRead(path.join(proj.path, 'envs', `${e.env_id}.json`), {}) : {};
+        return {
+          env_id: e.env_id,
+          name: e.name || '环境',
+          pre_url: envDetail.pre_url || e.pre_url || '',
+          list: Array.isArray(envDetail.list) ? envDetail.list : [],
+        };
+      });
+      const globals = proj.path
+        ? safeRead(path.join(proj.path, 'global_params.json'), { header: [], query: [], body: [], vars: [] })
+        : { header: [], query: [], body: [], vars: [] };
 
       expect(() => {
         renderToString(

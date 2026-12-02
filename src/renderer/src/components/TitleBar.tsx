@@ -129,15 +129,16 @@ export const TitleBar: React.FC<TitleBarProps> = ({
 
   return (
     <div
+      data-tauri-drag-region
       className={`h-11 bg-rail border-b border-line flex items-center justify-between gap-2 px-3 select-none text-xs z-50 shrink-0 min-w-0 drag-region ${
         isMac ? 'pl-[68px]' : ''
       }`}
     >
       {/* Left: Brand & + 新建/导入项目 */}
-      <div className="flex items-center gap-2.5 min-w-0 shrink-0">
-        <div className="flex items-center gap-2 shrink-0" title="mypost">
-          <img src="./icon.svg" alt="mypost" className="w-5 h-5 object-contain" />
-          <span className="font-bold text-[13px] tracking-tight text-foreground">mypost</span>
+      <div className="flex items-center gap-2.5 min-w-0 shrink-0" data-tauri-drag-region>
+        <div className="flex items-center gap-2 shrink-0" title="mypost" data-tauri-drag-region>
+          <img src="./icon.svg" alt="mypost" className="w-5 h-5 object-contain pointer-events-none" />
+          <span className="font-bold text-[13px] tracking-tight text-foreground pointer-events-none">mypost</span>
         </div>
 
         {/* + 新建/导入项目 Dropdown */}

@@ -336,8 +336,9 @@ export function extractResponseFilename(
  */
 export function decodeBase64ToUint8Array(base64: string): Uint8Array {
   if (!base64) return new Uint8Array(0);
-  if (typeof Buffer !== 'undefined') {
-    return new Uint8Array(Buffer.from(base64, 'base64'));
+  const NodeBuffer = (globalThis as any).Buffer;
+  if (typeof NodeBuffer !== 'undefined') {
+    return new Uint8Array(NodeBuffer.from(base64, 'base64'));
   }
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);

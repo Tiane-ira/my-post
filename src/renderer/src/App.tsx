@@ -1204,7 +1204,7 @@ export const App: React.FC = () => {
       // Preload & refresh ancestor folder details for the destination folder
       await ensureAncestorFolderDetails(newParentId, newTree, true);
 
-      if (movedNode && movedNode.target_type !== 'folder') {
+      if (movedNode) {
         const existingDetail =
           modifiedApisRef.current[movedId] ||
           apiDetailsCacheRef.current[movedId] ||
@@ -1231,11 +1231,10 @@ export const App: React.FC = () => {
             };
           });
         }
-      } else if (movedNode?.target_type === 'folder') {
-        // If a folder was moved, refresh ancestor folder details for any open API tabs
-        if (activeDetail) {
-          await ensureAncestorFolderDetails(activeDetail.parent_id, newTree, true);
-        }
+      }
+
+      if (movedNode?.target_type === 'folder' && activeDetail) {
+        await ensureAncestorFolderDetails(activeDetail.parent_id, newTree, true);
       }
     }
   };

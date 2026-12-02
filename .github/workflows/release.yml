@@ -1,4 +1,4 @@
-name: Release Multi-Platform App
+name: Release Multi-Platform Tauri App
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  release-desktop:
     runs-on: ${{ matrix.os }}
 
     strategy:
@@ -19,13 +19,10 @@ jobs:
         include:
           - os: windows-latest
             platform: win
-            output_pattern: 'release/*.exe'
+            targets: 'nsis,msi'
           - os: macos-latest
             platform: mac
-            output_pattern: 'release/*.dmg, release/*.zip'
-          - os: ubuntu-22.04
-            platform: linux
-            output_pattern: 'release/*.AppImage, release/*.deb, release/*.tar.gz'
+            targets: 'dmg,app'
 
     steps:
       - name: Checkout Repository
@@ -37,59 +34,79 @@ jobs:
           node-version: 24
           cache: 'npm'
 
-      - name: Install Linux Dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libarchive-tools libnotify4 libnss3 libasound2 libsecret-1-0
+      - name: Setup Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: 'src-tauri'
 
       - name: Install NPM Dependencies
         run: npm ci || npm install
 
-      - name: Run Tests
+      - name: Run Frontend Tests
         run: npm test
 
-      - name: Build and Package (${{ matrix.platform }})
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if [ "${{ matrix.platform }}" = "win" ]; then
-            npm run package:win
-          elif [ "${{ matrix.platform }}" = "mac" ]; then
-            npm run package:mac
-          else
-            npm run package:linux
-          fi
-        shell: bash
+      - name: Run Rust Tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
 
-      - name: Upload Build Artifacts (Actions Run)
+      - name: Build and Package Tauri (${{ matrix.platform }})
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'mypost ${{ github.ref_name }}'
+          releaseBody: 'mypost Tauri v1 桌面端发行版（支持 Windows / macOS / Linux glibc 2.31）'
+          releaseDraft: false
+          prerelease: false
+          args: --bundles ${{ matrix.targets }}
+
+  release-linux-glibc231:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Debian Bullseye (glibc 2.31) Builder Image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./docker/Dockerfile.linux-bullseye
+          load: true
+          tags: mypost-bullseye-builder:latest
+
+      - name: Test & Build Linux deb + AppImage (glibc 2.31)
+        run: |
+          docker run --rm \
+            -e APPIMAGE_EXTRACT_AND_RUN=1 \
+            -e NO_STRIP=true \
+            -v "${{ github.workspace }}:/app" \
+            -w /app \
+            mypost-bullseye-builder:latest \
+            bash -c "npm ci || npm install && npm test && cargo test --manifest-path src-tauri/Cargo.toml && npm run tauri build -- --bundles deb,appimage"
+
+      - name: Upload Linux Artifacts (Actions Run)
         uses: actions/upload-artifact@v4
         with:
-          name: mypost-${{ matrix.platform }}-builds
+          name: mypost-linux-glibc231-builds
           path: |
-            release/*.exe
-            release/*.dmg
-            release/*.zip
-            release/*.AppImage
-            release/*.deb
-            release/*.tar.gz
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/appimage/*.AppImage
           if-no-files-found: ignore
 
-      - name: Upload Release Artifacts to GitHub Release
+      - name: Upload Linux Artifacts to GitHub Release
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
           files: |
-            release/*.exe
-            release/*.dmg
-            release/*.zip
-            release/*.AppImage
-            release/*.deb
-            release/*.tar.gz
-            release/latest*.yml
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/appimage/*.AppImage
           fail_on_unmatched_files: false
-          draft: false
-          prerelease: false
-          generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

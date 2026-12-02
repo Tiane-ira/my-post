@@ -1,0 +1,94 @@
+{
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build",
+    "devPath": "http://localhost:5173",
+    "distDir": "../dist"
+  },
+  "package": {
+    "productName": "mypost",
+    "version": "3.0.0"
+  },
+  "tauri": {
+    "allowlist": {
+      "all": false,
+      "shell": {
+        "open": true
+      },
+      "dialog": {
+        "open": true,
+        "save": true
+      },
+      "os": {
+        "all": true
+      },
+      "window": {
+        "minimize": true,
+        "maximize": true,
+        "unmaximize": true,
+        "close": true,
+        "show": true,
+        "hide": true,
+        "setFocus": true,
+        "startDragging": true
+      }
+    },
+    "bundle": {
+      "active": true,
+      "category": "DeveloperTool",
+      "copyright": "Copyright (c) 2026 Tiane-ira",
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.0-37",
+          "libgtk-3-0",
+          "libayatana-appindicator3-1 | libappindicator3-1"
+        ]
+      },
+      "externalBin": [],
+      "icon": [
+        "icons/32x32.png",
+        "icons/128x128.png",
+        "icons/128x128@2x.png",
+        "icons/icon.icns",
+        "icons/icon.ico"
+      ],
+      "identifier": "com.tiane.mypost",
+      "longDescription": "mypost - 专为开发者打造的纯本地、高颜值 API 调试与接口管理工具（Postman / Apifox 纯本地离线替代方案）。支持 HTTP、SSE 流式、WebSocket 长连接与 OpenAPI/Swagger 导入导出。",
+      "macOS": {
+        "entitlements": null,
+        "exceptionDomain": "",
+        "frameworks": [],
+        "providerShortName": null,
+        "signingIdentity": null
+      },
+      "resources": [],
+      "shortDescription": "纯本地 API 调试与接口管理工具",
+      "targets": [
+        "nsis",
+        "msi",
+        "dmg",
+        "app",
+        "deb",
+        "appimage"
+      ],
+      "windows": {
+        "certificateThumbprint": null,
+        "digestAlgorithm": "sha256",
+        "nsis": {
+          "installerIcon": "icons/icon.ico",
+          "displayLanguageSelector": false,
+          "installMode": "perMachine"
+        },
+        "timestampUrl": ""
+      }
+    },
+    "security": {
+      "csp": null
+    },
+    "systemTray": {
+      "iconPath": "icons/icon.png",
+      "iconAsTemplate": false
+    },
+    "windows": []
+  }
+}

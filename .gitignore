@@ -6,6 +6,7 @@ node_modules/
 # Build and Packaging outputs
 dist/
 dist-electron/
+src-tauri/target/
 release/
 build/
 out/

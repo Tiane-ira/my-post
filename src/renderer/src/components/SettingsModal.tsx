@@ -1250,7 +1250,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {/* 4. 技术栈规格一览 */}
                 <div className="p-3.5 rounded-xl bg-subtle/50 border border-line text-xs grid grid-cols-2 gap-2 text-left">
                   <div className="text-gray-400">运行内核:</div>
-                  <div className="text-gray-200 font-mono">Electron + Node.js (原生 IPC 流式中继桥接)</div>
+                  <div className="text-gray-200 font-mono">Tauri + Rust (原生异步引擎与流式代理)</div>
                   <div className="text-gray-400">前端技术栈:</div>
                   <div className="text-gray-200 font-mono">React 19 + TypeScript + Vite + Tailwind CSS</div>
                   <div className="text-gray-400">本地存储架构:</div>

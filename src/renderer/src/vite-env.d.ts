@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 
-import { MypostAPI } from '../../preload';
+import { MypostAPI } from './bridge/tauriBridge';
 
 declare global {
   interface Window {

@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { DataImporters } from '../src/common/importers';
-import { MainDocParser } from '../src/main/docParser';
 
 describe('DataImporters Engine', () => {
   describe('cURL Parser', () => {
@@ -500,7 +499,7 @@ paths:
       expect(nodeItem.pathParams?.[0].value).toBe('root-1');
     });
 
-    it('should parse document via MainDocParser using @apidevtools/swagger-parser in Node main process', async () => {
+    it('should parse document via DataImporters.parseApiDocAsync with local $ref dereferencing', async () => {
       const openApiYaml = `
 openapi: 3.0.0
 info:
@@ -516,7 +515,7 @@ paths:
         '200':
           description: A paged array of pets
 `;
-      const mainResult = await MainDocParser.parse(openApiYaml);
+      const mainResult = await DataImporters.parseApiDocAsync(openApiYaml);
       expect(mainResult.title).toBe('Pet Store API');
       expect(mainResult.docFormat).toBe('openapi');
       expect(mainResult.items.length).toBe(1);
@@ -524,7 +523,7 @@ paths:
       expect(mainResult.items[0].folderPath).toEqual(['Pets Management', 'Dogs']);
     });
 
-    it('should parse document via MainDocParser when requestBody contains circular model', async () => {
+    it('should parse document via DataImporters.parseApiDocAsync when requestBody contains circular model', async () => {
       const circularRequestBodySpec = JSON.stringify({
         openapi: '3.0.0',
         info: { title: 'Tree API', version: '1.0' },
@@ -556,10 +555,64 @@ paths:
         }
       });
 
-      const res = await MainDocParser.parse(circularRequestBodySpec);
+      const res = await DataImporters.parseApiDocAsync(circularRequestBodySpec);
       expect(res.title).toBe('Tree API');
       expect(res.items.length).toBe(1);
       expect(res.items[0].bodyMode).toBe('json');
+    });
+
+    it('should dereference nested component $ref parameters and requestBody in parseApiDocAsync', async () => {
+      const spec = JSON.stringify({
+        openapi: '3.0.1',
+        info: { title: 'Nested Ref API', version: '2.0' },
+        paths: {
+          '/orders/{orderId}': {
+            post: {
+              summary: 'Update order',
+              parameters: [{ $ref: '#/components/parameters/OrderIdParam' }],
+              requestBody: { $ref: '#/components/requestBodies/OrderBody' },
+              responses: { '200': { description: 'ok' } },
+            },
+          },
+        },
+        components: {
+          parameters: {
+            OrderIdParam: {
+              name: 'orderId',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', example: 'ORD-1001' },
+            },
+          },
+          requestBodies: {
+            OrderBody: {
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/OrderPayload' },
+                },
+              },
+            },
+          },
+          schemas: {
+            OrderPayload: {
+              type: 'object',
+              properties: {
+                amount: { type: 'integer', example: 99 },
+                note: { type: 'string', example: 'urgent' },
+              },
+            },
+          },
+        },
+      });
+
+      const res = await DataImporters.parseApiDocAsync(spec);
+      expect(res.items.length).toBe(1);
+      expect(res.items[0].pathParams?.[0].key).toBe('orderId');
+      expect(res.items[0].pathParams?.[0].value).toBe('ORD-1001');
+      expect(res.items[0].bodyMode).toBe('json');
+      const parsedBody = JSON.parse(res.items[0].bodyRaw || '{}');
+      expect(parsedBody.amount).toBe(99);
+      expect(parsedBody.note).toBe('urgent');
     });
   });
 });

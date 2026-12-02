@@ -109,6 +109,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   // Drag and Drop state
   const [draggedNodeId, setDraggedNodeId] = useState<string | null>(null);
   const [dragOverInfo, setDragOverInfo] = useState<DragOverState | null>(null);
+  const draggedNodeIdRef = useRef<string | null>(null);
+  const dragOverInfoRef = useRef<DragOverState | null>(null);
 
   // Context Menu state
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -271,23 +273,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return false;
   };
 
+  const clearDragState = () => {
+    draggedNodeIdRef.current = null;
+    dragOverInfoRef.current = null;
+    setDraggedNodeId(null);
+    setDragOverInfo(null);
+  };
+
   // Drag handlers
   const handleDragStart = (e: React.DragEvent, node: ApiTreeNode) => {
     if (editingNodeId) {
       e.preventDefault();
       return;
     }
+    draggedNodeIdRef.current = node.target_id;
     setDraggedNodeId(node.target_id);
     e.dataTransfer.setData('text/plain', node.target_id);
     e.dataTransfer.effectAllowed = 'move';
   };
 
   const handleDragOver = (e: React.DragEvent, targetNode: ApiTreeNode) => {
+    const activeDraggedId = draggedNodeIdRef.current || draggedNodeId;
+    if (!activeDraggedId || activeDraggedId === targetNode.target_id) return;
+    if (isDescendant(activeDraggedId, targetNode.target_id)) return;
+
     e.preventDefault();
     e.stopPropagation();
-
-    if (!draggedNodeId || draggedNodeId === targetNode.target_id) return;
-    if (isDescendant(draggedNodeId, targetNode.target_id)) return;
+    e.dataTransfer.dropEffect = 'move';
 
     const rect = e.currentTarget.getBoundingClientRect();
     const offset = e.clientY - rect.top;
@@ -306,59 +318,77 @@ export const Sidebar: React.FC<SidebarProps> = ({
       pos = offset < height * 0.5 ? 'before' : 'after';
     }
 
-    if (dragOverInfo?.targetId !== targetNode.target_id || dragOverInfo?.position !== pos) {
-      setDragOverInfo({ targetId: targetNode.target_id, position: pos });
+    const cur = dragOverInfoRef.current;
+    if (cur?.targetId !== targetNode.target_id || cur?.position !== pos) {
+      const next = { targetId: targetNode.target_id, position: pos };
+      dragOverInfoRef.current = next;
+      setDragOverInfo(next);
     }
   };
 
   const handleDragLeave = (e: React.DragEvent, targetNode: ApiTreeNode) => {
     e.stopPropagation();
-    if (dragOverInfo?.targetId === targetNode.target_id) {
+    if (e.relatedTarget && e.currentTarget.contains(e.relatedTarget as Node)) {
+      return;
+    }
+    if (dragOverInfoRef.current?.targetId === targetNode.target_id) {
+      dragOverInfoRef.current = null;
       setDragOverInfo(null);
     }
   };
 
   const handleDragEnd = () => {
-    setDraggedNodeId(null);
-    setDragOverInfo(null);
+    clearDragState();
   };
 
   const handleDrop = (e: React.DragEvent, targetNode: ApiTreeNode) => {
     e.preventDefault();
     e.stopPropagation();
 
-    if (!draggedNodeId || !dragOverInfo || draggedNodeId === targetNode.target_id) {
-      setDraggedNodeId(null);
-      setDragOverInfo(null);
+    const activeDraggedId =
+      draggedNodeIdRef.current || draggedNodeId || e.dataTransfer.getData('text/plain');
+    const activeOverInfo = dragOverInfoRef.current || dragOverInfo;
+
+    if (!activeDraggedId || !activeOverInfo || activeDraggedId === targetNode.target_id) {
+      clearDragState();
       return;
     }
 
-    const { position } = dragOverInfo;
-    executeMove(draggedNodeId, targetNode.target_id, position);
-    setDraggedNodeId(null);
-    setDragOverInfo(null);
+    if (isDescendant(activeDraggedId, targetNode.target_id)) {
+      clearDragState();
+      return;
+    }
+
+    const { position } = activeOverInfo;
+    executeMove(activeDraggedId, targetNode.target_id, position);
+    clearDragState();
   };
 
   const handleRootDragOver = (e: React.DragEvent) => {
+    const activeDraggedId = draggedNodeIdRef.current || draggedNodeId;
+    if (!activeDraggedId) return;
     e.preventDefault();
     e.stopPropagation();
-    if (!draggedNodeId) return;
-    if (dragOverInfo?.targetId !== '0' || dragOverInfo?.position !== 'inside') {
-      setDragOverInfo({ targetId: '0', position: 'inside' });
+    e.dataTransfer.dropEffect = 'move';
+    const cur = dragOverInfoRef.current;
+    if (cur?.targetId !== '0' || cur?.position !== 'inside') {
+      const next = { targetId: '0', position: 'inside' as const };
+      dragOverInfoRef.current = next;
+      setDragOverInfo(next);
     }
   };
 
   const handleRootDrop = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!draggedNodeId) {
-      setDraggedNodeId(null);
-      setDragOverInfo(null);
+    const activeDraggedId =
+      draggedNodeIdRef.current || draggedNodeId || e.dataTransfer.getData('text/plain');
+    if (!activeDraggedId) {
+      clearDragState();
       return;
     }
-    executeMove(draggedNodeId, '0', 'inside');
-    setDraggedNodeId(null);
-    setDragOverInfo(null);
+    executeMove(activeDraggedId, '0', 'inside');
+    clearDragState();
   };
 
   // Helper to reorder tree and update parent_id
@@ -456,14 +486,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const handleDropToRootEnd = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!draggedNodeId || !onReorderTree) {
-      setDraggedNodeId(null);
-      setDragOverInfo(null);
+    const activeDraggedId =
+      draggedNodeIdRef.current || draggedNodeId || e.dataTransfer.getData('text/plain');
+    if (!activeDraggedId || !onReorderTree) {
+      clearDragState();
       return;
     }
 
-    const sourceNode = treeItems.find((t) => t.target_id === draggedNodeId);
-    if (!sourceNode) return;
+    const sourceNode = treeItems.find((t) => t.target_id === activeDraggedId);
+    if (!sourceNode) {
+      clearDragState();
+      return;
+    }
 
     const descendantIds: string[] = [];
     const collectDescendants = (parentId: string) => {
@@ -476,18 +510,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
       }
     };
     if (sourceNode.target_type === 'folder') {
-      collectDescendants(draggedNodeId);
+      collectDescendants(activeDraggedId);
     }
 
     const movingSubtree = treeItems.filter(
-      (t) => t.target_id === draggedNodeId || descendantIds.includes(t.target_id)
+      (t) => t.target_id === activeDraggedId || descendantIds.includes(t.target_id)
     );
     const remainingTree = treeItems.filter(
-      (t) => t.target_id !== draggedNodeId && !descendantIds.includes(t.target_id)
+      (t) => t.target_id !== activeDraggedId && !descendantIds.includes(t.target_id)
     );
 
     const updatedSourceSubtree = movingSubtree.map((item) => {
-      if (item.target_id === draggedNodeId) {
+      if (item.target_id === activeDraggedId) {
         return { ...item, parent_id: '0', updated_at: new Date().toISOString() };
       }
       return item;
@@ -498,10 +532,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
       sort: (idx + 1) * 1000,
     }));
 
-    onReorderTree(newTree, draggedNodeId, '0');
+    onReorderTree(newTree, activeDraggedId, '0');
     toast.success(`已移动 "${sourceNode.name}" 至根目录`);
-    setDraggedNodeId(null);
-    setDragOverInfo(null);
+    clearDragState();
   };
 
   // Context menu opening
@@ -924,8 +957,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div
           className="flex-1 overflow-y-auto p-1.5 space-y-0.5 flex flex-col"
           onDragOver={(e) => {
-            if (draggedNodeId) {
+            if (draggedNodeIdRef.current || draggedNodeId) {
               e.preventDefault();
+              e.dataTransfer.dropEffect = 'move';
             }
           }}
           onDrop={handleDropToRootEnd}
@@ -953,8 +987,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 });
               }}
               onDragOver={handleRootDragOver}
-              onDragLeave={() => {
-                if (dragOverInfo?.targetId === '0') setDragOverInfo(null);
+              onDragLeave={(e) => {
+                if (e.relatedTarget && e.currentTarget.contains(e.relatedTarget as Node)) {
+                  return;
+                }
+                if (dragOverInfoRef.current?.targetId === '0') {
+                  dragOverInfoRef.current = null;
+                  setDragOverInfo(null);
+                }
               }}
               onDrop={handleRootDrop}
               onClick={() => {
@@ -1038,8 +1078,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div
             className="flex-1 min-h-[48px]"
             onDragOver={(e) => {
-              if (draggedNodeId) {
+              if (draggedNodeIdRef.current || draggedNodeId) {
                 e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
               }
             }}
             onDrop={handleDropToRootEnd}
