@@ -1,11 +1,10 @@
-FROM debian:bullseye
+FROM debian:bookworm
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV APPIMAGE_EXTRACT_AND_RUN=1
 
-# Debian 11 (Bullseye, glibc 2.31) - switch to archive mirrors if standard mirrors fail
-RUN sed -i 's|http://deb.debian.org|http://archive.debian.org|g; s|http://security.debian.org|http://archive.debian.org/debian-security|g' /etc/apt/sources.list || true; \
-    apt-get update && apt-get install -y --no-install-recommends \
+# Debian 12 (Bookworm, glibc 2.36) with WebKit2GTK 4.1 for Tauri v2
+RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates \
       curl \
       wget \
@@ -14,7 +13,7 @@ RUN sed -i 's|http://deb.debian.org|http://archive.debian.org|g; s|http://securi
       build-essential \
       libssl-dev \
       libgtk-3-dev \
-      libwebkit2gtk-4.0-dev \
+      libwebkit2gtk-4.1-dev \
       libayatana-appindicator3-dev \
       librsvg2-dev \
       libglib2.0-dev \
@@ -22,7 +21,7 @@ RUN sed -i 's|http://deb.debian.org|http://archive.debian.org|g; s|http://securi
       xdg-utils \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Node.js 22 LTS (supported cleanly on glibc 2.31)
+# Install Node.js 22 LTS
 RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get install -y nodejs \
     && rm -rf /var/lib/apt/lists/*

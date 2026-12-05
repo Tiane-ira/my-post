@@ -6,7 +6,7 @@ use rustls::{ClientConfig, DigitallySignedStruct, RootCertStore, SignatureScheme
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter};
 use tokio::sync::{mpsc, Mutex};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -110,8 +110,8 @@ pub async fn connect_websocket(
     let mut request = match options.url.as_str().into_client_request() {
         Ok(r) => r,
         Err(e) => {
-            let _ = app.emit_all(&format!("ws:error:{}", conn_id), e.to_string());
-            let _ = app.emit_all(
+            let _ = app.emit(&format!("ws:error:{}", conn_id), e.to_string());
+            let _ = app.emit(
                 &format!("ws:close:{}", conn_id),
                 WsClosePayload {
                     code: 1006,
@@ -156,8 +156,8 @@ pub async fn connect_websocket(
     {
         Ok((stream, _resp)) => stream,
         Err(e) => {
-            let _ = app.emit_all(&format!("ws:error:{}", conn_id), e.to_string());
-            let _ = app.emit_all(
+            let _ = app.emit(&format!("ws:error:{}", conn_id), e.to_string());
+            let _ = app.emit(
                 &format!("ws:close:{}", conn_id),
                 WsClosePayload {
                     code: 1006,
@@ -176,7 +176,7 @@ pub async fn connect_websocket(
         map.insert(conn_id.clone(), WsConnectionHandle { tx });
     }
 
-    let _ = app.emit_all(&format!("ws:open:{}", conn_id), ());
+    let _ = app.emit(&format!("ws:open:{}", conn_id), ());
 
     let write_task = tokio::spawn(async move {
         while let Some(msg) = rx.recv().await {
@@ -205,11 +205,11 @@ pub async fn connect_websocket(
     while let Some(msg_res) = read.next().await {
         match msg_res {
             Ok(Message::Text(txt)) => {
-                let _ = app.emit_all(&format!("ws:message:{}", conn_id), txt);
+                let _ = app.emit(&format!("ws:message:{}", conn_id), txt);
             }
             Ok(Message::Binary(bin)) => {
                 let text = String::from_utf8_lossy(&bin).into_owned();
-                let _ = app.emit_all(&format!("ws:message:{}", conn_id), text);
+                let _ = app.emit(&format!("ws:message:{}", conn_id), text);
             }
             Ok(Message::Close(frame_opt)) => {
                 if let Some(frame) = frame_opt {
@@ -222,7 +222,7 @@ pub async fn connect_websocket(
             Err(e) => {
                 close_code = 1006;
                 close_reason = e.to_string();
-                let _ = app.emit_all(&format!("ws:error:{}", conn_id), e.to_string());
+                let _ = app.emit(&format!("ws:error:{}", conn_id), e.to_string());
                 break;
             }
         }
@@ -233,7 +233,7 @@ pub async fn connect_websocket(
         let mut map = conns_map.lock().await;
         map.remove(&conn_id);
     }
-    let _ = app.emit_all(
+    let _ = app.emit(
         &format!("ws:close:{}", conn_id),
         WsClosePayload {
             code: close_code,

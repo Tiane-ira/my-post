@@ -29,6 +29,14 @@ import { ShareManagementPage } from './components/ShareManagementPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { useFeedback } from './components/FeedbackContext';
 import { getAutoCheckEnabled, checkForUpdates } from './utils/updateChecker';
+import {
+  buildProjectWorkspaceState,
+  createEmptyWorkspaceState,
+  loadWorkspaceState,
+  persistWorkspaceState,
+  resolveRestoredProjectSession,
+  WorkspaceState,
+} from './utils/workspaceState';
 
 export const App: React.FC = () => {
   const { toast, confirm } = useFeedback();
@@ -219,6 +227,83 @@ export const App: React.FC = () => {
   const [activeNavTab, setActiveNavTab] = useState<'apis' | 'shares'>('apis');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
+  // Workspace & Tab Session Persistence Refs
+  const workspaceStateRef = useRef<WorkspaceState>(createEmptyWorkspaceState());
+  const hasHydratedRef = useRef(false);
+  const isLoadingProjectRef = useRef(false);
+  const loadSeqRef = useRef(0);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const liveRefs = useRef({
+    currentProject: null as ProjectInfo | null,
+    currentEnv: null as EnvironmentInfo | null,
+    tabs: [] as TabItem[],
+    activeTabId: null as string | null,
+    treeItems: [] as ApiTreeNode[],
+    activeNavTab: 'apis' as 'apis' | 'shares',
+    isSidebarCollapsed: false,
+  });
+  liveRefs.current = {
+    currentProject,
+    currentEnv,
+    tabs,
+    activeTabId,
+    treeItems,
+    activeNavTab,
+    isSidebarCollapsed,
+  };
+
+  const captureWorkspaceSnapshot = useCallback((): WorkspaceState | null => {
+    const snap = liveRefs.current;
+    if (!snap.currentProject) return null;
+    const nextState: WorkspaceState = {
+      ...workspaceStateRef.current,
+      version: 1,
+      activeProjectId: snap.currentProject.project_id,
+      activeNavTab: snap.activeNavTab,
+      isSidebarCollapsed: snap.isSidebarCollapsed,
+      projects: {
+        ...workspaceStateRef.current.projects,
+        [snap.currentProject.project_id]: buildProjectWorkspaceState({
+          selectedEnvId: snap.currentEnv ? snap.currentEnv.env_id : null,
+          tabs: snap.tabs,
+          activeTabId: snap.activeTabId,
+          treeItems: snap.treeItems,
+          modifiedApis: modifiedApisRef.current,
+          cachedApis: apiDetailsCacheRef.current,
+        }),
+      },
+    };
+    workspaceStateRef.current = nextState;
+    return nextState;
+  }, []);
+
+  const flushWorkspaceSave = useCallback((): Promise<void> => {
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    if (!hasHydratedRef.current || isLoadingProjectRef.current) {
+      return Promise.resolve();
+    }
+    const next = captureWorkspaceSnapshot();
+    if (!next) return Promise.resolve();
+    return persistWorkspaceState(next);
+  }, [captureWorkspaceSnapshot]);
+
+  const scheduleWorkspaceSave = useCallback(
+    (delayMs: number = 250) => {
+      if (!hasHydratedRef.current || isLoadingProjectRef.current) return;
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+      }
+      saveTimerRef.current = setTimeout(() => {
+        saveTimerRef.current = null;
+        void flushWorkspaceSave();
+      }, delayMs);
+    },
+    [flushWorkspaceSave]
+  );
+
   // Shortcuts: Ctrl+B, Ctrl+T, Ctrl+W, Ctrl+D, Ctrl+Shift+S, Ctrl+,
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -260,17 +345,48 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeTabId, activeDetail, tabs, treeItems, currentProject]);
 
-  // Initial load
+  // Initial load & workspace restoration
   useEffect(() => {
-    loadProjects();
+    let cancelled = false;
+    const initWorkspace = async () => {
+      try {
+        const [savedWorkspace, list] = await Promise.all([
+          loadWorkspaceState(),
+          window.mypostAPI.listProjects(),
+        ]);
+        if (cancelled) return;
+        workspaceStateRef.current = savedWorkspace;
+        setActiveNavTab(savedWorkspace.activeNavTab);
+        setIsSidebarCollapsed(savedWorkspace.isSidebarCollapsed);
+
+        const validProjects = list || [];
+        setProjects(validProjects);
+        if (validProjects.length > 0) {
+          const targetProject =
+            (savedWorkspace.activeProjectId &&
+              validProjects.find((p) => p.project_id === savedWorkspace.activeProjectId)) ||
+            validProjects[0];
+          isLoadingProjectRef.current = true;
+          setCurrentProject(targetProject);
+        } else {
+          hasHydratedRef.current = true;
+        }
+      } catch (e) {
+        console.error('Failed to initialize workspace:', e);
+        hasHydratedRef.current = true;
+      }
+    };
+    void initWorkspace();
+
     const savedCloseToTray = localStorage.getItem('mypost:system:closeToTray');
     if (savedCloseToTray !== null && window.mypostAPI?.setCloseToTray) {
       window.mypostAPI.setCloseToTray(savedCloseToTray === 'true');
     }
 
     // Startup update check (only if enabled by user, defaults to false)
+    let updateTimer: ReturnType<typeof setTimeout> | undefined;
     if (getAutoCheckEnabled()) {
-      const timer = setTimeout(async () => {
+      updateTimer = setTimeout(async () => {
         try {
           const res = await checkForUpdates();
           if (res.hasUpdate) {
@@ -280,18 +396,74 @@ export const App: React.FC = () => {
           // Silent ignore
         }
       }, 3000);
-      return () => clearTimeout(timer);
     }
+
+    return () => {
+      cancelled = true;
+      if (updateTimer) clearTimeout(updateTimer);
+    };
   }, []);
+
+  // Persist workspace state on discrete UI changes
+  useEffect(() => {
+    if (!hasHydratedRef.current || isLoadingProjectRef.current || !currentProject) return;
+    scheduleWorkspaceSave(150);
+  }, [
+    currentProject?.project_id,
+    currentEnv?.env_id,
+    tabs,
+    activeTabId,
+    activeNavTab,
+    isSidebarCollapsed,
+    scheduleWorkspaceSave,
+  ]);
+
+  // Flush pending workspace state before page unload / hide / explicit app exit
+  useEffect(() => {
+    const handleFlush = (e?: Event) => {
+      const p = flushWorkspaceSave();
+      const custom = e as CustomEvent<{ promises?: Promise<void>[] }> | undefined;
+      if (custom?.detail?.promises) {
+        custom.detail.promises.push(p);
+      }
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        void flushWorkspaceSave();
+      }
+    };
+    window.addEventListener('beforeunload', handleFlush);
+    window.addEventListener('pagehide', handleFlush);
+    window.addEventListener('mypost:flush-workspace', handleFlush);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('beforeunload', handleFlush);
+      window.removeEventListener('pagehide', handleFlush);
+      window.removeEventListener('mypost:flush-workspace', handleFlush);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+      }
+    };
+  }, [flushWorkspaceSave]);
 
   // Dynamic window title with current project name
   useEffect(() => {
     document.title = currentProject?.name ? `${currentProject.name} - mypost` : 'mypost';
   }, [currentProject?.name]);
 
-  const handleSwitchProject = (project: ProjectInfo) => {
+  const handleSwitchProject = (project: ProjectInfo, skipSaveCurrent: boolean = false) => {
     if (!project) return;
     if (currentProject?.project_id === project.project_id) return;
+    if (!skipSaveCurrent && hasHydratedRef.current && !isLoadingProjectRef.current) {
+      captureWorkspaceSnapshot();
+      workspaceStateRef.current = {
+        ...workspaceStateRef.current,
+        activeProjectId: project.project_id,
+      };
+      void persistWorkspaceState(workspaceStateRef.current);
+    }
+    isLoadingProjectRef.current = true;
     // Clear tabs immediately to prevent mismatched project data
     invalidateAllTabSessions(tabs);
     modifiedApisRef.current = {};
@@ -326,12 +498,18 @@ export const App: React.FC = () => {
   };
 
   const loadProjectData = async (projectId: string, preserveTabs: boolean = false) => {
+    const seq = ++loadSeqRef.current;
+    if (!preserveTabs) {
+      isLoadingProjectRef.current = true;
+    }
     try {
       const [tree, envList, gParams] = await Promise.all([
         window.mypostAPI.getProjectTree(projectId),
         window.mypostAPI.getEnvs(projectId),
         window.mypostAPI.getGlobalParams(projectId),
       ]);
+      if (seq !== loadSeqRef.current) return;
+
       const validTree = Array.isArray(tree) ? tree : [];
       const validEnvs = Array.isArray(envList) ? envList : [];
       const validGlobals = gParams || { header: [], query: [], body: [], vars: [] };
@@ -339,27 +517,68 @@ export const App: React.FC = () => {
       setTreeItems(validTree);
       setEnvs(validEnvs);
       setGlobalParams(validGlobals);
+
+      if (preserveTabs && tabs.length > 0) {
+        if (validEnvs.length > 0) {
+          setCurrentEnv((prev) => (prev && validEnvs.some((e) => e.env_id === prev.env_id) ? prev : validEnvs[0]));
+        } else {
+          setCurrentEnv(null);
+        }
+        return;
+      }
+
+      invalidateAllTabSessions(tabs);
+      sseSnapshotsRef.current = {};
+      modifiedApisRef.current = {};
+      apiDetailsCacheRef.current = {};
+      setFolderDetails({});
+      setApiResponsesSynced({});
+
+      const savedProjectState = workspaceStateRef.current.projects[projectId];
+      if (savedProjectState) {
+        const restored = await resolveRestoredProjectSession({
+          projectId,
+          savedProjectState,
+          treeItems: validTree,
+          envs: validEnvs,
+          fetchApiDetail: (pId, tId) => window.mypostAPI.getApiDetail(pId, tId),
+        });
+        if (seq !== loadSeqRef.current) return;
+
+        apiDetailsCacheRef.current = restored.apiDetailsCache;
+        modifiedApisRef.current = restored.modifiedApis;
+        setCurrentEnv(restored.selectedEnv);
+        setTabs(restored.tabs);
+        setActiveTabId(restored.activeTabId);
+        setActiveDetail(restored.activeDetail);
+        setActiveFolder(restored.activeFolder);
+        setStreamingTabs(restored.streamingTabs);
+        setFolderDetails(restored.folderDetails);
+        setApiResponsesSynced(restored.apiResponses);
+
+        if (restored.activeDetail) {
+          await ensureAncestorFolderDetails(restored.activeDetail.parent_id, validTree);
+        } else if (restored.activeFolder && restored.activeFolder.target_id !== '0') {
+          await ensureAncestorFolderDetails(restored.activeFolder.parent_id, validTree);
+        }
+        return;
+      }
+
       if (validEnvs.length > 0) {
         setCurrentEnv((prev) => (prev && validEnvs.some((e) => e.env_id === prev.env_id) ? prev : validEnvs[0]));
       } else {
         setCurrentEnv(null);
       }
 
-      if (preserveTabs && tabs.length > 0) {
-        return;
-      }
-
-      invalidateAllTabSessions(tabs);
-      sseSnapshotsRef.current = {};
-      setApiResponsesSynced({});
-
-      // Open first api if available
+      // Open first api if available (no prior saved session for this project)
       const firstApi = validTree.find(
         (t) => t.target_type === 'api' || t.target_type === 'sse' || t.target_type === 'websocket'
       );
       if (firstApi) {
         await ensureAncestorFolderDetails(firstApi.parent_id, validTree);
+        if (seq !== loadSeqRef.current) return;
         const detail = await window.mypostAPI.getApiDetail(projectId, firstApi.target_id);
+        if (seq !== loadSeqRef.current) return;
         if (detail) {
           const newTab: TabItem = {
             id: detail.target_id,
@@ -418,6 +637,11 @@ export const App: React.FC = () => {
       setActiveDetail(null);
       setActiveFolder(null);
       setStreamingTabs({});
+    } finally {
+      if (seq === loadSeqRef.current) {
+        isLoadingProjectRef.current = false;
+        hasHydratedRef.current = true;
+      }
     }
   };
 
@@ -698,6 +922,7 @@ export const App: React.FC = () => {
           : t
       )
     );
+    scheduleWorkspaceSave();
   };
 
   const handleFolderChange = (folderId: string, updated: any) => {
@@ -711,6 +936,7 @@ export const App: React.FC = () => {
         t.id === folderId ? { ...t, name: updated.name || t.name, isDirty: true } : t
       )
     );
+    scheduleWorkspaceSave();
   };
 
   const handleSaveFolder = async (folderId: string, updatedData?: any) => {
@@ -1286,7 +1512,8 @@ export const App: React.FC = () => {
       name: `${detail.name} (Copy)`,
     };
     await window.mypostAPI.saveApiDetail(currentProject.project_id, newId, newDetail);
-    await loadProjectData(currentProject.project_id);
+    const tree = await window.mypostAPI.getProjectTree(currentProject.project_id);
+    setTreeItems(tree);
     openApiTab(newId);
   };
 
@@ -1437,17 +1664,22 @@ export const App: React.FC = () => {
       const updatedList = await window.mypostAPI.listProjects();
       setProjects(updatedList || []);
 
+      const nextProjects = { ...workspaceStateRef.current.projects };
+      delete nextProjects[projectId];
+      workspaceStateRef.current = { ...workspaceStateRef.current, projects: nextProjects };
+
       if (currentProject?.project_id === projectId) {
         if (updatedList && updatedList.length > 0) {
-          handleSwitchProject(updatedList[0]);
+          handleSwitchProject(updatedList[0], true);
         } else {
           const freshList = await window.mypostAPI.listProjects();
           setProjects(freshList);
           if (freshList.length > 0) {
-            handleSwitchProject(freshList[0]);
+            handleSwitchProject(freshList[0], true);
           }
         }
       }
+      void persistWorkspaceState(workspaceStateRef.current);
       toast.success('项目已成功删除');
       return true;
     } catch (e: any) {

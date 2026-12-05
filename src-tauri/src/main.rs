@@ -22,15 +22,17 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::{
-    api::dialog::blocking::FileDialogBuilder, AppHandle, CustomMenuItem, Manager, State,
-    SystemTray, SystemTrayEvent, SystemTrayMenu, SystemTrayMenuItem, WindowBuilder, WindowEvent,
-    WindowUrl,
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
 use tokio_util::sync::CancellationToken;
 
 use models::{
     ApiTreeNode, DocShareItem, DocShareRecord, EnvironmentInfo, GlobalParams, HttpResponseResult,
-    ProjectInfo, RequestOptions, ShareCreateResult, ShareServerInfo,
+    ProjectInfo, RequestOptions, ShareCreateResult, ShareServerInfo, WindowState,
 };
 use sse::SseStartOptions;
 use state::{AppState, WsControlMsg};
@@ -94,26 +96,178 @@ fn configure_linux_runtime_env() {
     }
 }
 
-fn show_main_window(app: &AppHandle) {
-    if let Some(win) = app.get_window("main") {
-        let _ = win.unminimize();
-        let _ = win.show();
-        let _ = win.set_always_on_top(true);
-        let _ = win.set_focus();
-        let _ = win.set_always_on_top(false);
+fn is_rect_visible_on_bounds(
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+    monitors: &[(i32, i32, u32, u32)],
+) -> bool {
+    if monitors.is_empty() {
+        return true;
+    }
+    let win_right = x.saturating_add(w as i32);
+    let win_bottom = y.saturating_add(h as i32);
+    monitors.iter().any(|&(mx, my, mw, mh)| {
+        let mon_right = mx.saturating_add(mw as i32);
+        let mon_bottom = my.saturating_add(mh as i32);
+        let overlap_w = win_right.min(mon_right) - x.max(mx);
+        let overlap_h = win_bottom.min(mon_bottom) - y.max(my);
+        overlap_w >= 100 && overlap_h >= 60 && y >= my - 20 && y < mon_bottom - 40
+    })
+}
+
+fn reveal_window(win: &tauri::WebviewWindow, state: &AppState) {
+    if state.pending_restore_maximize.swap(false, Ordering::SeqCst) {
+        let _ = win.maximize();
+    }
+    let _ = win.show();
+}
+
+fn flush_window_state(state: &AppState) {
+    if !state.window_state_dirty.swap(false, Ordering::SeqCst) {
+        return;
+    }
+    let snapshot = state.window_state.lock().unwrap().clone();
+    if let Some(ws) = snapshot {
+        state.file_db.save_window_state(&ws);
     }
 }
 
-fn notify_existing_instance(port_file: &Path) {
+fn record_window_state_change(win: &tauri::Window, state: &AppState) {
+    if win.label() != "main"
+        || !state.window_state_ready.load(Ordering::SeqCst)
+        || state.pending_restore_maximize.load(Ordering::SeqCst)
+    {
+        return;
+    }
+    if win.is_minimized().unwrap_or(false) {
+        return;
+    }
+
+    let is_max = win.is_maximized().unwrap_or(false);
+    {
+        let mut guard = state.window_state.lock().unwrap();
+        if is_max {
+            if let Some(ref mut ws) = *guard {
+                ws.maximized = true;
+            } else {
+                *guard = Some(WindowState {
+                    x: 0,
+                    y: 0,
+                    width: 1280,
+                    height: 820,
+                    maximized: true,
+                });
+            }
+        } else if let (Ok(pos), Ok(size)) = (win.outer_position(), win.inner_size()) {
+            if size.width >= 200 && size.height >= 200 && pos.x > -30000 && pos.y > -30000 {
+                *guard = Some(WindowState {
+                    x: pos.x,
+                    y: pos.y,
+                    width: size.width,
+                    height: size.height,
+                    maximized: false,
+                });
+            } else {
+                return;
+            }
+        } else {
+            return;
+        }
+    }
+
+    state.window_state_dirty.store(true, Ordering::SeqCst);
+    let seq = state.window_state_seq.fetch_add(1, Ordering::SeqCst) + 1;
+    let file_db = state.file_db.clone();
+    let ws_arc = state.window_state.clone();
+    let dirty_arc = state.window_state_dirty.clone();
+    let seq_arc = state.window_state_seq.clone();
+
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(350)).await;
+        if seq_arc.load(Ordering::SeqCst) == seq && dirty_arc.swap(false, Ordering::SeqCst) {
+            let snapshot = ws_arc.lock().unwrap().clone();
+            if let Some(ws) = snapshot {
+                file_db.save_window_state(&ws);
+            }
+        }
+    });
+}
+
+fn restore_main_window_state(win: &tauri::WebviewWindow, state: &AppState) {
+    let saved = state.file_db.get_window_state();
+    if let Some(ws) = saved {
+        let monitors: Vec<(i32, i32, u32, u32)> = win
+            .available_monitors()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|m| {
+                let p = m.position();
+                let s = m.size();
+                (p.x, p.y, s.width, s.height)
+            })
+            .collect();
+
+        let mut width = ws.width.max(400);
+        let mut height = ws.height.max(300);
+
+        if is_rect_visible_on_bounds(ws.x, ws.y, width, height, &monitors) {
+            let _ = win.set_position(tauri::PhysicalPosition::new(ws.x, ws.y));
+            let _ = win.set_size(tauri::PhysicalSize::new(width, height));
+        } else {
+            if let Ok(Some(primary)) = win.primary_monitor() {
+                let ps = primary.size();
+                width = width.min(ps.width.max(400));
+                height = height.min(ps.height.max(300));
+            }
+            let _ = win.set_size(tauri::PhysicalSize::new(width, height));
+            let _ = win.center();
+        }
+
+        if ws.maximized {
+            state.pending_restore_maximize.store(true, Ordering::SeqCst);
+        }
+        *state.window_state.lock().unwrap() = Some(WindowState {
+            width,
+            height,
+            ..ws
+        });
+    } else {
+        let _ = win.center();
+    }
+    state.window_state_ready.store(true, Ordering::SeqCst);
+}
+
+fn show_main_window(app: &AppHandle) {
+    let app_handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(win) = app_handle.get_webview_window("main") {
+            let state = app_handle.state::<AppState>();
+            let _ = win.unminimize();
+            reveal_window(&win, &state);
+            let _ = win.set_always_on_top(true);
+            let _ = win.set_focus();
+            let _ = win.set_always_on_top(false);
+        }
+    });
+}
+
+fn send_instance_command(port_file: &Path, cmd: &[u8]) -> bool {
     if let Ok(port_str) = fs::read_to_string(port_file) {
         if let Ok(port) = port_str.trim().parse::<u16>() {
-            if let Ok(mut stream) =
-                TcpStream::connect_timeout(&format!("127.0.0.1:{}", port).parse().unwrap(), Duration::from_millis(800))
-            {
-                let _ = stream.write_all(b"SHOW\n");
+            if let Ok(addr) = format!("127.0.0.1:{}", port).parse() {
+                if let Ok(mut stream) =
+                    TcpStream::connect_timeout(&addr, Duration::from_millis(800))
+                {
+                    let ok = stream.write_all(cmd).is_ok() && stream.flush().is_ok();
+                    let _ = stream.shutdown(std::net::Shutdown::Both);
+                    return ok;
+                }
             }
         }
     }
+    false
 }
 
 fn start_wakeup_listener(app: AppHandle, port_file: PathBuf) {
@@ -126,7 +280,19 @@ fn start_wakeup_listener(app: AppHandle, port_file: PathBuf) {
                 let mut s = stream;
                 let mut buf = [0u8; 32];
                 if let Ok(n) = s.read(&mut buf) {
-                    if String::from_utf8_lossy(&buf[..n]).contains("SHOW") {
+                    let msg = String::from_utf8_lossy(&buf[..n]);
+                    if msg.contains("QUIT") {
+                        let app_handle = app.clone();
+                        let state = app_handle.state::<AppState>();
+                        flush_window_state(&state);
+                        state.is_quitting.store(true, Ordering::SeqCst);
+                        let ds = state.doc_share.clone();
+                        tauri::async_runtime::block_on(async move {
+                            ds.stop().await;
+                        });
+                        app_handle.exit(0);
+                        break;
+                    } else if msg.contains("SHOW") {
                         show_main_window(&app);
                     }
                 }
@@ -139,14 +305,14 @@ fn start_wakeup_listener(app: AppHandle, port_file: PathBuf) {
 
 #[tauri::command]
 fn window_minimize(app: AppHandle) {
-    if let Some(w) = app.get_window("main") {
+    if let Some(w) = app.get_webview_window("main") {
         let _ = w.minimize();
     }
 }
 
 #[tauri::command]
 fn window_maximize(app: AppHandle) {
-    if let Some(w) = app.get_window("main") {
+    if let Some(w) = app.get_webview_window("main") {
         if w.is_maximized().unwrap_or(false) {
             let _ = w.unmaximize();
         } else {
@@ -157,7 +323,7 @@ fn window_maximize(app: AppHandle) {
 
 #[tauri::command]
 fn window_close(app: AppHandle, state: State<'_, AppState>) {
-    if let Some(w) = app.get_window("main") {
+    if let Some(w) = app.get_webview_window("main") {
         if !state.is_quitting.load(Ordering::SeqCst) && state.close_to_tray.load(Ordering::SeqCst) {
             let _ = w.hide();
         } else {
@@ -168,20 +334,21 @@ fn window_close(app: AppHandle, state: State<'_, AppState>) {
 
 #[tauri::command]
 fn window_is_maximized(app: AppHandle) -> bool {
-    app.get_window("main")
+    app.get_webview_window("main")
         .and_then(|w| w.is_maximized().ok())
         .unwrap_or(false)
 }
 
 #[tauri::command]
-fn app_show_main_window(app: AppHandle) {
-    if let Some(w) = app.get_window("main") {
-        let _ = w.show();
+fn app_show_main_window(app: AppHandle, state: State<'_, AppState>) {
+    if let Some(w) = app.get_webview_window("main") {
+        reveal_window(&w, &state);
     }
 }
 
 #[tauri::command]
 async fn app_quit(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    flush_window_state(&state);
     state.is_quitting.store(true, Ordering::SeqCst);
     state.doc_share.stop().await;
     app.exit(0);
@@ -359,6 +526,16 @@ fn db_save_global_params(
     state.file_db.save_global_params(&project_id, params)
 }
 
+#[tauri::command]
+fn db_get_workspace_state(state: State<'_, AppState>) -> Option<Value> {
+    state.file_db.get_workspace_state()
+}
+
+#[tauri::command]
+fn db_save_workspace_state(workspace: Value, state: State<'_, AppState>) -> bool {
+    state.file_db.save_workspace_state(workspace)
+}
+
 // ---------------- Network Engine Commands ----------------
 
 #[tauri::command]
@@ -413,35 +590,42 @@ async fn net_fetch_doc_url(url: String) -> Result<String, String> {
 // ---------------- Dialog & Shell Commands ----------------
 
 #[tauri::command]
-async fn dialog_open_file() -> Result<Option<OpenedFileResult>, String> {
-    tokio::task::spawn_blocking(|| {
-        let picked = FileDialogBuilder::new().pick_file();
-        picked.map(|p| OpenedFileResult {
+async fn dialog_open_file(app: AppHandle) -> Result<Option<OpenedFileResult>, String> {
+    tokio::task::spawn_blocking(move || {
+        let picked = app.dialog().file().blocking_pick_file();
+        let Some(fp) = picked else {
+            return Ok(None);
+        };
+        let p = fp.into_path().map_err(|e| e.to_string())?;
+        Ok(Some(OpenedFileResult {
             file_name: p
                 .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or("")
                 .to_string(),
             file_path: p.to_string_lossy().to_string(),
-        })
+        }))
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-async fn dialog_read_doc_file() -> Result<Option<ReadDocFileResult>, String> {
-    tokio::task::spawn_blocking(|| {
-        let picked = FileDialogBuilder::new()
+async fn dialog_read_doc_file(app: AppHandle) -> Result<Option<ReadDocFileResult>, String> {
+    tokio::task::spawn_blocking(move || {
+        let picked = app
+            .dialog()
+            .file()
             .add_filter(
                 "API Document (*.json, *.yaml, *.yml)",
                 &["json", "yaml", "yml", "txt"],
             )
             .add_filter("All Files", &["*"])
-            .pick_file();
-        let Some(p) = picked else {
+            .blocking_pick_file();
+        let Some(fp) = picked else {
             return Ok(None);
         };
+        let p = fp.into_path().map_err(|e| e.to_string())?;
         let raw = fs::read_to_string(&p).map_err(|e| e.to_string())?;
         let content = raw.trim_start_matches('\u{feff}').to_string();
         Ok(Some(ReadDocFileResult {
@@ -459,30 +643,35 @@ async fn dialog_read_doc_file() -> Result<Option<ReadDocFileResult>, String> {
 }
 
 #[tauri::command]
-async fn dialog_select_directory() -> Result<Option<String>, String> {
-    tokio::task::spawn_blocking(|| {
-        FileDialogBuilder::new()
-            .pick_folder()
-            .map(|p| p.to_string_lossy().to_string())
+async fn dialog_select_directory(app: AppHandle) -> Result<Option<String>, String> {
+    tokio::task::spawn_blocking(move || {
+        let picked = app.dialog().file().blocking_pick_folder();
+        let Some(fp) = picked else {
+            return Ok(None);
+        };
+        let p = fp.into_path().map_err(|e| e.to_string())?;
+        Ok(Some(p.to_string_lossy().to_string()))
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 async fn dialog_save_file(
+    app: AppHandle,
     default_path: String,
     content: String,
     is_base64: Option<bool>,
 ) -> Result<bool, String> {
     tokio::task::spawn_blocking(move || {
-        let mut builder = FileDialogBuilder::new();
+        let mut builder = app.dialog().file();
         if !default_path.is_empty() {
             builder = builder.set_file_name(&default_path);
         }
-        let Some(dest) = builder.save_file() else {
+        let Some(fp) = builder.blocking_save_file() else {
             return Ok(false);
         };
+        let dest = fp.into_path().map_err(|e| e.to_string())?;
         if is_base64.unwrap_or(false) {
             let bytes = BASE64.decode(content.as_bytes()).map_err(|e| e.to_string())?;
             fs::write(dest, bytes).map_err(|e| e.to_string())?;
@@ -516,7 +705,9 @@ fn shell_open_path(target_path: String) -> bool {
 
 #[tauri::command]
 fn shell_open_external(app: AppHandle, url: String) -> Result<(), String> {
-    tauri::api::shell::open(&app.shell_scope(), url, None).map_err(|e| e.to_string())
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 // ---------------- LAN Share Commands ----------------
@@ -651,44 +842,45 @@ async fn ws_disconnect(
     Ok(false)
 }
 
-fn build_tray() -> SystemTray {
-    let show = CustomMenuItem::new("show".to_string(), "显示主窗口");
-    let hide = CustomMenuItem::new("hide".to_string(), "最小化到托盘");
-    let quit = CustomMenuItem::new("quit".to_string(), "退出 mypost");
-    let tray_menu = SystemTrayMenu::new()
-        .add_item(show)
-        .add_item(hide)
-        .add_native_item(SystemTrayMenuItem::Separator)
-        .add_item(quit);
-    SystemTray::new()
-        .with_menu(tray_menu)
-        .with_tooltip("mypost - 专为个人打造的纯本地 API 调试与管理工具")
-}
+fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
+    let show = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
+    let hide = MenuItem::with_id(app, "hide", "最小化到托盘", true, None::<&str>)?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let quit = MenuItem::with_id(app, "quit", "退出 mypost", true, None::<&str>)?;
+    let tray_menu = Menu::with_items(app, &[&show, &hide, &separator, &quit])?;
 
-fn main() {
-    #[cfg(target_os = "linux")]
-    configure_linux_runtime_env();
-
-    let app_state = AppState::new();
-    let instance_port_file = app_state.file_db.get_user_data_dir().join("instance.port");
-
-    let instance_lock = SingleInstance::new("com.tiane.mypost").ok();
-    if let Some(ref lock) = instance_lock {
-        if !lock.is_single() {
-            notify_existing_instance(&instance_port_file);
-            return;
-        }
-    }
-
-    let doc_share_arc = app_state.doc_share.clone();
-    let last_maximized = Arc::new(std::sync::atomic::AtomicBool::new(false));
-
-    tauri::Builder::default()
-        .manage(app_state)
-        .system_tray(build_tray())
-        .on_system_tray_event(|app, event| match event {
-            SystemTrayEvent::LeftClick { .. } => {
-                if let Some(w) = app.get_window("main") {
+    let _tray = TrayIconBuilder::new()
+        .icon(tauri::include_image!("icons/icon.png"))
+        .menu(&tray_menu)
+        .tooltip("mypost - 专为个人打造的纯本地 API 调试与管理工具")
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "show" => show_main_window(app),
+            "hide" => {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.hide();
+                }
+            }
+            "quit" => {
+                let state = app.state::<AppState>();
+                flush_window_state(&state);
+                state.is_quitting.store(true, Ordering::SeqCst);
+                let ds = state.doc_share.clone();
+                tauri::async_runtime::block_on(async move {
+                    ds.stop().await;
+                });
+                app.exit(0);
+            }
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| match event {
+            TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } => {
+                let app = tray.app_handle();
+                if let Some(w) = app.get_webview_window("main") {
                     let visible = w.is_visible().unwrap_or(false);
                     let focused = w.is_focused().unwrap_or(false);
                     if visible && focused {
@@ -700,40 +892,81 @@ fn main() {
                     show_main_window(app);
                 }
             }
-            SystemTrayEvent::DoubleClick { .. } => {
-                show_main_window(app);
+            TrayIconEvent::DoubleClick {
+                button: MouseButton::Left,
+                ..
+            } => {
+                show_main_window(tray.app_handle());
             }
-            SystemTrayEvent::MenuItemClick { id, .. } => match id.as_str() {
-                "show" => show_main_window(app),
-                "hide" => {
-                    if let Some(w) = app.get_window("main") {
-                        let _ = w.hide();
-                    }
-                }
-                "quit" => {
-                    let state = app.state::<AppState>();
-                    state.is_quitting.store(true, Ordering::SeqCst);
-                    let ds = state.doc_share.clone();
-                    tauri::async_runtime::block_on(async move {
-                        ds.stop().await;
-                    });
-                    app.exit(0);
-                }
-                _ => {}
-            },
             _ => {}
         })
-        .setup(move |app| {
-            let app_handle = app.handle();
-            start_wakeup_listener(app_handle.clone(), instance_port_file.clone());
+        .build(app)?;
 
-            let builder = WindowBuilder::new(app, "main", WindowUrl::App("index.html".into()))
+    Ok(())
+}
+
+fn main() {
+    #[cfg(target_os = "linux")]
+    configure_linux_runtime_env();
+
+    let app_state = AppState::new();
+    let instance_id = if cfg!(debug_assertions) {
+        "com.tiane.mypost.dev"
+    } else {
+        "com.tiane.mypost"
+    };
+    let port_file_name = if cfg!(debug_assertions) {
+        "instance.dev.port"
+    } else {
+        "instance.port"
+    };
+    let instance_port_file = app_state.file_db.get_user_data_dir().join(port_file_name);
+
+    let mut instance_lock = SingleInstance::new(instance_id).ok();
+    let is_single = instance_lock.as_ref().map(|l| l.is_single()).unwrap_or(true);
+    if !is_single {
+        if cfg!(debug_assertions) {
+            drop(instance_lock.take());
+            // In dev mode, terminate any stale dev instance left in tray so `tauri dev` can restart cleanly
+            let _ = send_instance_command(&instance_port_file, b"QUIT\n");
+            for _ in 0..20 {
+                std::thread::sleep(Duration::from_millis(100));
+                if let Ok(next_lock) = SingleInstance::new(instance_id) {
+                    if next_lock.is_single() {
+                        instance_lock = Some(next_lock);
+                        break;
+                    }
+                }
+            }
+        } else {
+            send_instance_command(&instance_port_file, b"SHOW\n");
+            return;
+        }
+    }
+    let _instance_lock = instance_lock;
+
+    let doc_share_arc = app_state.doc_share.clone();
+    let last_maximized = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let wakeup_port_file = instance_port_file.clone();
+    let cleanup_port_file = instance_port_file.clone();
+
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_os::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(app_state)
+        .setup(move |app| {
+            setup_tray(app)?;
+
+            let app_handle = app.handle().clone();
+            start_wakeup_listener(app_handle, wakeup_port_file.clone());
+
+            let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("mypost")
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(980.0, 640.0)
-                .center()
                 .visible(false)
-                .disable_file_drop_handler();
+                .disable_drag_drop_handler();
 
             #[cfg(target_os = "macos")]
             let builder = builder
@@ -745,14 +978,22 @@ fn main() {
             let builder = builder.decorations(false);
 
             let main_win = builder.build()?;
+            restore_main_window_state(&main_win, &app.state::<AppState>());
 
             // Fallback timer: ensure window appears even if frontend event is delayed
-            let win_fallback = main_win.clone();
+            let app_fallback = app.handle().clone();
             std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(2500));
-                if !win_fallback.is_visible().unwrap_or(true) {
-                    let _ = win_fallback.show();
-                }
+                let delay_ms = if cfg!(debug_assertions) { 15000 } else { 2500 };
+                std::thread::sleep(Duration::from_millis(delay_ms));
+                let app_inner = app_fallback.clone();
+                let _ = app_fallback.run_on_main_thread(move || {
+                    if let Some(win) = app_inner.get_webview_window("main") {
+                        if !win.is_visible().unwrap_or(true) {
+                            let state = app_inner.state::<AppState>();
+                            reveal_window(&win, &state);
+                        }
+                    }
+                });
             });
 
             // Start LAN DocShareServer asynchronously in background
@@ -765,12 +1006,12 @@ fn main() {
 
             Ok(())
         })
-        .on_window_event(move |event| {
-            let win = event.window();
-            match event.event() {
+        .on_window_event(move |win, event| {
+            match event {
                 WindowEvent::CloseRequested { api, .. } => {
                     let app = win.app_handle();
                     let state = app.state::<AppState>();
+                    flush_window_state(&state);
                     if !state.is_quitting.load(Ordering::SeqCst)
                         && state.close_to_tray.load(Ordering::SeqCst)
                     {
@@ -781,6 +1022,10 @@ fn main() {
                             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst);
                     }
                 }
+                WindowEvent::Moved(_) => {
+                    let state = win.app_handle().state::<AppState>();
+                    record_window_state_change(win, &state);
+                }
                 WindowEvent::Resized(_) => {
                     if let Ok(is_max) = win.is_maximized() {
                         let prev = last_maximized.swap(is_max, Ordering::SeqCst);
@@ -788,6 +1033,8 @@ fn main() {
                             let _ = win.emit("window:maximized-changed", is_max);
                         }
                     }
+                    let state = win.app_handle().state::<AppState>();
+                    record_window_state_change(win, &state);
                 }
                 _ => {}
             }
@@ -820,6 +1067,8 @@ fn main() {
             db_delete_env,
             db_get_global_params,
             db_save_global_params,
+            db_get_workspace_state,
+            db_save_workspace_state,
             net_send_request,
             net_cancel_request,
             net_fetch_doc_url,
@@ -840,6 +1089,34 @@ fn main() {
             ws_send,
             ws_disconnect,
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("error while running tauri application");
+
+    app.run(move |app_handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            flush_window_state(&app_handle.state::<AppState>());
+            let _ = fs::remove_file(&cleanup_port_file);
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_rect_visible_on_bounds;
+
+    #[test]
+    fn test_window_bounds_visibility() {
+        let monitors = vec![(0, 0, 1920, 1080), (1920, 0, 1920, 1080)];
+        assert!(is_rect_visible_on_bounds(100, 100, 1280, 820, &monitors));
+        // Windows invisible resize border offset (-8, 0)
+        assert!(is_rect_visible_on_bounds(-8, 0, 1280, 820, &monitors));
+        // Second monitor
+        assert!(is_rect_visible_on_bounds(2000, 120, 1200, 800, &monitors));
+        // Disconnected third monitor
+        assert!(!is_rect_visible_on_bounds(4000, 100, 1280, 820, &monitors));
+        // Minimized sentinel coordinates
+        assert!(!is_rect_visible_on_bounds(-32000, -32000, 160, 28, &monitors));
+        // Title bar stuck above top edge
+        assert!(!is_rect_visible_on_bounds(100, -100, 1280, 820, &monitors));
+    }
 }

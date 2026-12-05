@@ -1,4 +1,5 @@
-@import "tailwindcss";
+@import "tailwindcss" source("../../");
+@source "../../../index.html";
 
 /* Shared semantic colors for mypost workspace theme tokens. */
 @theme inline {

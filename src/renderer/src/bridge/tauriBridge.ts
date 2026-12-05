@@ -1,6 +1,6 @@
-import { invoke } from '@tauri-apps/api/tauri';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
-import { platform as getOsPlatform } from '@tauri-apps/api/os';
+import { platform as getOsPlatform } from '@tauri-apps/plugin-os';
 import {
   ApiDetail,
   ApiTreeNode,
@@ -78,18 +78,36 @@ export interface WsConnectOptions {
   rejectUnauthorized?: boolean;
 }
 
+async function flushWorkspaceBeforeExit(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  const promises: Promise<void>[] = [];
+  window.dispatchEvent(new CustomEvent('mypost:flush-workspace', { detail: { promises } }));
+  if (promises.length > 0) {
+    await Promise.race([
+      Promise.allSettled(promises),
+      new Promise((resolve) => setTimeout(resolve, 300)),
+    ]);
+  }
+}
+
 export const apiBridge = {
   // Platform & Window controls
   platform: detectInitialPlatform(),
   minimize: (): Promise<void> => invoke('window_minimize'),
   maximize: (): Promise<void> => invoke('window_maximize'),
-  close: (): Promise<void> => invoke('window_close'),
+  close: async (): Promise<void> => {
+    await flushWorkspaceBeforeExit();
+    return invoke('window_close');
+  },
   isMaximized: (): Promise<boolean> => invoke('window_is_maximized'),
   onMaximizedChange: (callback: (isMaximized: boolean) => void) =>
     subscribeTauriEvent<boolean>('window:maximized-changed', (v) => callback(Boolean(v))),
 
   // App & System Tray controls
-  quitApp: (): Promise<void> => invoke('app_quit'),
+  quitApp: async (): Promise<void> => {
+    await flushWorkspaceBeforeExit();
+    return invoke('app_quit');
+  },
   getCloseToTray: (): Promise<boolean> => invoke('app_get_close_to_tray'),
   setCloseToTray: (enabled: boolean): Promise<boolean> =>
     invoke('app_set_close_to_tray', { enabled }),
@@ -144,6 +162,11 @@ export const apiBridge = {
     invoke('db_get_global_params', { projectId }),
   saveGlobalParams: (projectId: string, params: GlobalParams): Promise<boolean> =>
     invoke('db_save_global_params', { projectId, params }),
+
+  // Workspace & Tab Session State
+  getWorkspaceState: (): Promise<any | null> => invoke('db_get_workspace_state'),
+  saveWorkspaceState: (workspace: any): Promise<boolean> =>
+    invoke('db_save_workspace_state', { workspace }),
 
   // Network Engine (Pre/Post scripts executed in sandbox, transport executed in Rust)
   sendRequest: async (
@@ -293,11 +316,13 @@ export type MypostAPI = typeof apiBridge;
 
 export async function initTauriBridge(): Promise<void> {
   if (typeof window === 'undefined') return;
-  if ((window as any).__TAURI__ || (window as any).__TAURI_IPC__) {
+  if (isTauri() || (window as any).__TAURI_INTERNALS__ || (window as any).__TAURI__) {
     (window as any).mypostAPI = apiBridge;
     try {
-      const p = await getOsPlatform();
-      if (p) apiBridge.platform = p;
+      const p = getOsPlatform();
+      if (p === 'macos') apiBridge.platform = 'darwin';
+      else if (p === 'windows') apiBridge.platform = 'win32';
+      else if (p) apiBridge.platform = p;
     } catch {}
   }
 }

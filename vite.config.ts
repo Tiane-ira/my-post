@@ -15,8 +15,17 @@ export default defineConfig({
       '@': path.resolve(process.cwd(), 'src/renderer/src'),
     },
   },
+  optimizeDeps: {
+    entries: ['index.html'],
+  },
   server: {
     port: 5173,
     strictPort: true,
+    watch: {
+      ignored: ['**/src-tauri/**', '**/dist/**', '**/release/**'],
+    },
+    warmup: {
+      clientFiles: ['./src/renderer/src/main.tsx'],
+    },
   },
 });

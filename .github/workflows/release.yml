@@ -52,18 +52,18 @@ jobs:
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
       - name: Build and Package Tauri (${{ matrix.platform }})
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'mypost ${{ github.ref_name }}'
-          releaseBody: 'mypost Tauri v1 桌面端发行版（支持 Windows / macOS / Linux glibc 2.31）'
+          releaseBody: 'mypost Tauri v2 桌面端发行版（支持 Windows / macOS / Linux glibc 2.36）'
           releaseDraft: false
           prerelease: false
           args: --bundles ${{ matrix.targets }}
 
-  release-linux-glibc231:
+  release-linux-glibc236:
     runs-on: ubuntu-latest
 
     steps:
@@ -73,28 +73,28 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build Debian Bullseye (glibc 2.31) Builder Image
+      - name: Build Debian Bookworm (glibc 2.36) Builder Image
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./docker/Dockerfile.linux-bullseye
+          file: ./docker/Dockerfile.linux-bookworm
           load: true
-          tags: mypost-bullseye-builder:latest
+          tags: mypost-bookworm-builder:latest
 
-      - name: Test & Build Linux deb + AppImage (glibc 2.31)
+      - name: Test & Build Linux deb + AppImage (glibc 2.36)
         run: |
           docker run --rm \
             -e APPIMAGE_EXTRACT_AND_RUN=1 \
             -e NO_STRIP=true \
             -v "${{ github.workspace }}:/app" \
             -w /app \
-            mypost-bullseye-builder:latest \
+            mypost-bookworm-builder:latest \
             bash -c "npm ci || npm install && npm test && cargo test --manifest-path src-tauri/Cargo.toml && npm run tauri build -- --bundles deb,appimage"
 
       - name: Upload Linux Artifacts (Actions Run)
         uses: actions/upload-artifact@v4
         with:
-          name: mypost-linux-glibc231-builds
+          name: mypost-linux-glibc236-builds
           path: |
             src-tauri/target/release/bundle/deb/*.deb
             src-tauri/target/release/bundle/appimage/*.AppImage

@@ -8,10 +8,13 @@ repository = "https://github.com/Tiane-ira/my-post"
 edition = "2021"
 
 [build-dependencies]
-tauri-build = { version = "1.5", features = [] }
+tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
-tauri = { version = "1.8", features = [ "dialog-open", "dialog-save", "os-all", "shell-open", "system-tray", "window-close", "window-hide", "window-maximize", "window-minimize", "window-set-focus", "window-show", "window-start-dragging", "window-unmaximize"] }
+tauri = { version = "2.13", features = ["tray-icon", "image-png"] }
+tauri-plugin-dialog = "2.9"
+tauri-plugin-os = "2.4"
+tauri-plugin-opener = "2.7"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tokio = { version = "1", features = ["full"] }

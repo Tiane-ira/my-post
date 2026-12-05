@@ -8,6 +8,7 @@ use std::sync::Mutex;
 
 use crate::models::{
     ApiTreeNode, EnvironmentInfo, EnvironmentService, GlobalParams, KeyValueItem, ProjectInfo,
+    WindowState,
 };
 
 pub struct FileDB {
@@ -1358,6 +1359,35 @@ impl FileDB {
 
         self.save_api_detail_unlocked(project_id, target_id, detail)
     }
+
+    pub fn get_window_state(&self) -> Option<WindowState> {
+        let _guard = self.lock.lock().unwrap();
+        let file = self.user_data_dir.join("window-state.json");
+        self.safe_read_json::<WindowState>(&file)
+    }
+
+    pub fn save_window_state(&self, state: &WindowState) -> bool {
+        let _guard = self.lock.lock().unwrap();
+        let file = self.user_data_dir.join("window-state.json");
+        let Ok(val) = serde_json::to_value(state) else {
+            return false;
+        };
+        self.atomic_write_json(&file, &val);
+        true
+    }
+
+    pub fn get_workspace_state(&self) -> Option<Value> {
+        let _guard = self.lock.lock().unwrap();
+        let file = self.user_data_dir.join("workspace-state.json");
+        self.safe_read_json::<Value>(&file)
+    }
+
+    pub fn save_workspace_state(&self, state: Value) -> bool {
+        let _guard = self.lock.lock().unwrap();
+        let file = self.user_data_dir.join("workspace-state.json");
+        self.atomic_write_json(&file, &state);
+        true
+    }
 }
 
 #[cfg(test)]
@@ -1471,6 +1501,42 @@ mod tests {
         let envs = db.get_envs(&proj.project_id);
         assert_eq!(envs.len(), 1);
         assert_eq!(envs[0].name, "默认环境");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_window_and_workspace_state_persistence() {
+        let dir = temp_test_dir("session_state");
+        let db = FileDB::with_dir(dir.clone());
+
+        assert!(db.get_window_state().is_none());
+        let ws = WindowState {
+            x: 120,
+            y: 80,
+            width: 1440,
+            height: 900,
+            maximized: true,
+        };
+        assert!(db.save_window_state(&ws));
+        assert_eq!(db.get_window_state(), Some(ws));
+
+        assert!(db.get_workspace_state().is_none());
+        let workspace = json!({
+            "version": 1,
+            "activeProjectId": "proj-1",
+            "activeNavTab": "apis",
+            "isSidebarCollapsed": false,
+            "projects": {
+                "proj-1": {
+                    "selectedEnvId": "env-default",
+                    "activeTabId": "api-1",
+                    "tabs": [{ "id": "api-1", "name": "Test", "method": "GET", "type": "api", "isDirty": false }]
+                }
+            }
+        });
+        assert!(db.save_workspace_state(workspace.clone()));
+        assert_eq!(db.get_workspace_state(), Some(workspace));
 
         let _ = fs::remove_dir_all(&dir);
     }

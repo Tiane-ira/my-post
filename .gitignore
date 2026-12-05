@@ -7,6 +7,7 @@ node_modules/
 dist/
 dist-electron/
 src-tauri/target/
+src-tauri/gen/schemas/
 release/
 build/
 out/

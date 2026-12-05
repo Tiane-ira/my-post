@@ -2,7 +2,7 @@ use futures_util::StreamExt;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter};
 use tokio_util::sync::CancellationToken;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -40,7 +40,7 @@ pub async fn start_sse_stream(
     {
         Ok(c) => c,
         Err(e) => {
-            let _ = app.emit_all(&format!("sse:error:{}", stream_id), e.to_string());
+            let _ = app.emit(&format!("sse:error:{}", stream_id), e.to_string());
             return;
         }
     };
@@ -93,7 +93,7 @@ pub async fn start_sse_stream(
         r = req_builder.send() => match r {
             Ok(res) => res,
             Err(e) => {
-                let _ = app.emit_all(&format!("sse:error:{}", stream_id), e.to_string());
+                let _ = app.emit(&format!("sse:error:{}", stream_id), e.to_string());
                 return;
             }
         }
@@ -111,7 +111,7 @@ pub async fn start_sse_stream(
             let preview: String = trimmed.chars().take(150).collect();
             format!(": {}", preview)
         };
-        let _ = app.emit_all(
+        let _ = app.emit(
             &format!("sse:error:{}", stream_id),
             format!("HTTP {} {}{}", status_code, reason, suffix),
         );
@@ -131,7 +131,7 @@ pub async fn start_sse_stream(
         }
     }
 
-    let _ = app.emit_all(
+    let _ = app.emit(
         &format!("sse:connected:{}", stream_id),
         SseConnectedPayload {
             status_code,
@@ -153,35 +153,35 @@ pub async fn start_sse_stream(
                         pending_utf8.extend_from_slice(&chunk);
                         match std::str::from_utf8(&pending_utf8) {
                             Ok(valid) => {
-                                let _ = app.emit_all(&format!("sse:chunk:{}", stream_id), valid.to_string());
+                                let _ = app.emit(&format!("sse:chunk:{}", stream_id), valid.to_string());
                                 pending_utf8.clear();
                             }
                             Err(e) => {
                                 let valid_up_to = e.valid_up_to();
                                 if valid_up_to > 0 {
                                     let valid = String::from_utf8_lossy(&pending_utf8[..valid_up_to]).to_string();
-                                    let _ = app.emit_all(&format!("sse:chunk:{}", stream_id), valid);
+                                    let _ = app.emit(&format!("sse:chunk:{}", stream_id), valid);
                                     pending_utf8.drain(..valid_up_to);
                                 }
                                 if e.error_len().is_some() {
                                     // Invalid sequence, emit lossy and clear
                                     let lossy = String::from_utf8_lossy(&pending_utf8).to_string();
-                                    let _ = app.emit_all(&format!("sse:chunk:{}", stream_id), lossy);
+                                    let _ = app.emit(&format!("sse:chunk:{}", stream_id), lossy);
                                     pending_utf8.clear();
                                 }
                             }
                         }
                     }
                     Some(Err(e)) => {
-                        let _ = app.emit_all(&format!("sse:error:{}", stream_id), e.to_string());
+                        let _ = app.emit(&format!("sse:error:{}", stream_id), e.to_string());
                         return;
                     }
                     None => {
                         if !pending_utf8.is_empty() {
                             let rest = String::from_utf8_lossy(&pending_utf8).to_string();
-                            let _ = app.emit_all(&format!("sse:chunk:{}", stream_id), rest);
+                            let _ = app.emit(&format!("sse:chunk:{}", stream_id), rest);
                         }
-                        let _ = app.emit_all(&format!("sse:end:{}", stream_id), ());
+                        let _ = app.emit(&format!("sse:end:{}", stream_id), ());
                         return;
                     }
                 }
