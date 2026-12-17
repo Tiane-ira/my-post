@@ -51,6 +51,8 @@ interface ApiWorkbenchProps {
   folderDetails?: Record<string, any>;
   globalParams?: GlobalParams;
   onMoveApi?: (targetId: string, newParentId: string) => Promise<void> | void;
+  reqHeightPercent?: number;
+  onReqHeightPercentChange?: (percent: number) => void;
 }
 
 
@@ -71,6 +73,8 @@ export const ApiWorkbench: React.FC<ApiWorkbenchProps> = ({
   folderDetails = {},
   globalParams,
   onMoveApi,
+  reqHeightPercent: reqHeightPercentProp,
+  onReqHeightPercentChange,
 }) => {
   const { toast } = useFeedback();
   const [isMoveModalOpen, setIsMoveModalOpen] = useState(false);
@@ -113,7 +117,17 @@ export const ApiWorkbench: React.FC<ApiWorkbenchProps> = ({
   const [isCodeDrawerOpen, setIsCodeDrawerOpen] = useState(false);
 
   // Vertical split resizer state
-  const [reqHeightPercent, setReqHeightPercent] = useState<number>(45);
+  const [internalReqHeightPercent, setInternalReqHeightPercent] = useState<number>(
+    reqHeightPercentProp ?? 45
+  );
+  const reqHeightPercent = reqHeightPercentProp ?? internalReqHeightPercent;
+  const updateReqHeightPercent = React.useCallback(
+    (percent: number) => {
+      setInternalReqHeightPercent(percent);
+      onReqHeightPercentChange?.(percent);
+    },
+    [onReqHeightPercentChange]
+  );
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const splitRef = React.useRef<HTMLDivElement>(null);
 
@@ -126,8 +140,8 @@ export const ApiWorkbench: React.FC<ApiWorkbenchProps> = ({
       const relativeY = e.clientY - rect.top;
       const totalH = rect.height;
       if (totalH > 0) {
-        const percent = Math.min(Math.max((relativeY / totalH) * 100, 15), 85);
-        setReqHeightPercent(percent);
+        const percent = Math.round(Math.min(Math.max((relativeY / totalH) * 100, 15), 85) * 10) / 10;
+        updateReqHeightPercent(percent);
       }
     };
 
@@ -135,13 +149,20 @@ export const ApiWorkbench: React.FC<ApiWorkbenchProps> = ({
       setIsDragging(false);
     };
 
+    document.body.style.userSelect = 'none';
+    document.body.style.cursor = 'row-resize';
+
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('blur', handleMouseUp);
     return () => {
+      document.body.style.userSelect = '';
+      document.body.style.cursor = '';
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('blur', handleMouseUp);
     };
-  }, [isDragging]);
+  }, [isDragging, updateReqHeightPercent]);
 
   const cachedResponseRef = React.useRef(cachedResponse);
   cachedResponseRef.current = cachedResponse;
@@ -1163,7 +1184,7 @@ export const ApiWorkbench: React.FC<ApiWorkbenchProps> = ({
                     : '输入纯文本内容 (Text / txt)...';
 
                 return (
-                  <div className="flex-1 min-h-0">
+                  <div className="flex-1 min-h-0 min-w-0 flex flex-col">
                     <JsonCodeEditor
                       format={rawType}
                       autoFormat={rawType === 'json' || rawType === 'xml'}
@@ -1184,6 +1205,7 @@ export const ApiWorkbench: React.FC<ApiWorkbenchProps> = ({
                         })
                       }
                       placeholder={placeholderText}
+                      className="h-full"
                     />
                   </div>
                 );
@@ -1290,7 +1312,7 @@ export const ApiWorkbench: React.FC<ApiWorkbenchProps> = ({
                     </span>
                     <span className="font-mono text-gray-500 text-[10px]">Content-Type: application/msgpack</span>
                   </div>
-                  <div className="flex-1 min-h-0">
+                  <div className="flex-1 min-h-0 min-w-0 flex flex-col">
                     <JsonCodeEditor
                       format="json"
                       autoFormat={true}
@@ -1306,6 +1328,7 @@ export const ApiWorkbench: React.FC<ApiWorkbenchProps> = ({
                         })
                       }
                       placeholder={'{\n  "key": "value"\n}'}
+                      className="h-full"
                     />
                   </div>
                 </div>
@@ -1624,7 +1647,7 @@ export const ApiWorkbench: React.FC<ApiWorkbenchProps> = ({
       {/* Vertical Drag Resizer Bar */}
       <div
         onMouseDown={() => setIsDragging(true)}
-        onDoubleClick={() => setReqHeightPercent(45)}
+        onDoubleClick={() => updateReqHeightPercent(45)}
         className={`h-1.5 hover:h-2 bg-subtle hover:bg-accent/40 border-y border-line cursor-row-resize transition-all flex items-center justify-center select-none group z-10 shrink-0 ${
           isDragging ? 'bg-accent/50 h-2' : ''
         }`}

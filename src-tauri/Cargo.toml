@@ -1,6 +1,6 @@
 [package]
 name = "mypost"
-version = "3.0.0"
+version = "3.1.0"
 description = "mypost - 专为开发者打造的纯本地、高颜值 API 调试与接口管理工具"
 authors = ["Tiane-ira"]
 license = "MIT"

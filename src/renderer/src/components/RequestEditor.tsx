@@ -605,7 +605,7 @@ export const RequestEditor: React.FC<RequestEditorProps> = ({
                   : '输入纯文本内容 (Text / txt)...';
 
               return (
-                <div className="flex-1 min-h-0">
+                <div className="flex-1 min-h-0 min-w-0 flex flex-col">
                   <JsonCodeEditor
                     format={rawType}
                     autoFormat={rawType === 'json' || rawType === 'xml'}
@@ -626,6 +626,7 @@ export const RequestEditor: React.FC<RequestEditorProps> = ({
                       })
                     }
                     placeholder={placeholderText}
+                    className="h-full"
                   />
                 </div>
               );
@@ -732,7 +733,7 @@ export const RequestEditor: React.FC<RequestEditorProps> = ({
                   </span>
                   <span className="font-mono text-gray-500 text-[10px]">Content-Type: application/msgpack</span>
                 </div>
-                <div className="flex-1 min-h-0">
+                <div className="flex-1 min-h-0 min-w-0 flex flex-col">
                   <JsonCodeEditor
                     format="json"
                     autoFormat={true}
@@ -748,6 +749,7 @@ export const RequestEditor: React.FC<RequestEditorProps> = ({
                       })
                     }
                     placeholder={'{\n  "key": "value"\n}'}
+                    className="h-full"
                   />
                 </div>
               </div>

@@ -109,6 +109,10 @@ interface WebSocketWorkbenchProps {
   folderDetails?: Record<string, any>;
   globalParams?: GlobalParams;
   onMoveApi?: (targetId: string, newParentId: string) => Promise<void> | void;
+  upperHeightPercent?: number;
+  onUpperHeightPercentChange?: (percent: number) => void;
+  leftWidthPercent?: number;
+  onLeftWidthPercentChange?: (percent: number) => void;
 }
 
 export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
@@ -126,6 +130,10 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
   folderDetails = {},
   globalParams,
   onMoveApi,
+  upperHeightPercent: upperHeightPercentProp,
+  onUpperHeightPercentChange,
+  leftWidthPercent: leftWidthPercentProp,
+  onLeftWidthPercentChange,
 }) => {
   const { toast } = useFeedback();
   const [isMoveModalOpen, setIsMoveModalOpen] = useState(false);
@@ -289,12 +297,32 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
   const [copiedUrl, setCopiedUrl] = useState(false);
 
   // Top/Bottom Vertical Split Resizer State (Upper Config & Sender vs Lower Response Stream)
-  const [upperHeightPercent, setUpperHeightPercent] = useState<number>(45);
+  const [internalUpperHeightPercent, setInternalUpperHeightPercent] = useState<number>(
+    upperHeightPercentProp ?? 45
+  );
+  const upperHeightPercent = upperHeightPercentProp ?? internalUpperHeightPercent;
+  const updateUpperHeightPercent = React.useCallback(
+    (percent: number) => {
+      setInternalUpperHeightPercent(percent);
+      onUpperHeightPercentChange?.(percent);
+    },
+    [onUpperHeightPercentChange]
+  );
   const [isDraggingRow, setIsDraggingRow] = useState<boolean>(false);
   const mainContainerRef = useRef<HTMLDivElement>(null);
 
   // Upper Area Horizontal Split Resizer State (Left Params vs Right Sender)
-  const [leftWidthPercent, setLeftWidthPercent] = useState<number>(50);
+  const [internalLeftWidthPercent, setInternalLeftWidthPercent] = useState<number>(
+    leftWidthPercentProp ?? 50
+  );
+  const leftWidthPercent = leftWidthPercentProp ?? internalLeftWidthPercent;
+  const updateLeftWidthPercent = React.useCallback(
+    (percent: number) => {
+      setInternalLeftWidthPercent(percent);
+      onLeftWidthPercentChange?.(percent);
+    },
+    [onLeftWidthPercentChange]
+  );
   const [isDraggingCol, setIsDraggingCol] = useState<boolean>(false);
   const upperContainerRef = useRef<HTMLDivElement>(null);
 
@@ -308,8 +336,8 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
       const relativeY = e.clientY - rect.top;
       const totalH = rect.height;
       if (totalH > 0) {
-        const percent = Math.min(Math.max((relativeY / totalH) * 100, 15), 85);
-        setUpperHeightPercent(percent);
+        const percent = Math.round(Math.min(Math.max((relativeY / totalH) * 100, 15), 85) * 10) / 10;
+        updateUpperHeightPercent(percent);
       }
     };
 
@@ -322,13 +350,15 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
 
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('blur', handleMouseUp);
     return () => {
       document.body.style.cursor = '';
       document.body.style.userSelect = '';
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('blur', handleMouseUp);
     };
-  }, [isDraggingRow]);
+  }, [isDraggingRow, updateUpperHeightPercent]);
 
   // Handle Horizontal (Column) drag between left params and right sender in upper section
   useEffect(() => {
@@ -340,8 +370,8 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
       const relativeX = e.clientX - rect.left;
       const totalW = rect.width;
       if (totalW > 0) {
-        const percent = Math.min(Math.max((relativeX / totalW) * 100, 20), 80);
-        setLeftWidthPercent(percent);
+        const percent = Math.round(Math.min(Math.max((relativeX / totalW) * 100, 20), 80) * 10) / 10;
+        updateLeftWidthPercent(percent);
       }
     };
 
@@ -354,13 +384,15 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
 
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('blur', handleMouseUp);
     return () => {
       document.body.style.cursor = '';
       document.body.style.userSelect = '';
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('blur', handleMouseUp);
     };
-  }, [isDraggingCol]);
+  }, [isDraggingCol, updateLeftWidthPercent]);
 
   // Parameter counts for tab badges
   const paramsCount = useMemo(
@@ -1644,7 +1676,7 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
               e.preventDefault();
               setIsDraggingCol(true);
             }}
-            onDoubleClick={() => setLeftWidthPercent(50)}
+            onDoubleClick={() => updateLeftWidthPercent(50)}
             className={`ws-col-resizer w-1.5 hover:w-2 bg-subtle hover:bg-accent/40 border-x border-line cursor-col-resize transition-all flex items-center justify-center select-none group z-10 shrink-0 ${
               isDraggingCol ? 'bg-accent/50 w-2' : ''
             }`}
@@ -1731,7 +1763,7 @@ export const WebSocketWorkbench: React.FC<WebSocketWorkbenchProps> = ({
             e.preventDefault();
             setIsDraggingRow(true);
           }}
-          onDoubleClick={() => setUpperHeightPercent(45)}
+          onDoubleClick={() => updateUpperHeightPercent(45)}
           className={`h-1.5 hover:h-2 bg-subtle hover:bg-accent/40 border-y border-line cursor-row-resize transition-all flex items-center justify-center select-none group z-10 shrink-0 ${
             isDraggingRow ? 'bg-accent/50 h-2' : ''
           }`}

@@ -17,6 +17,7 @@ import {
   Decoration,
   DecorationSet,
   EditorView,
+  KeyBinding,
   ViewPlugin,
   ViewUpdate,
   drawSelection,
@@ -38,7 +39,16 @@ import {
   syntaxHighlighting,
   unfoldAll,
 } from '@codemirror/language';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import {
+  copyLineDown,
+  defaultKeymap,
+  deleteLine,
+  history,
+  historyKeymap,
+  indentWithTab,
+  redo,
+} from '@codemirror/commands';
+import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import {
   SearchQuery,
   findNext,
@@ -50,8 +60,8 @@ import {
   setSearchQuery as setCmSearchQuery,
 } from '@codemirror/search';
 import { json } from '@codemirror/lang-json';
-import { xml } from '@codemirror/lang-xml';
-import { html } from '@codemirror/lang-html';
+import { xml, xmlLanguage } from '@codemirror/lang-xml';
+import { html, htmlLanguage } from '@codemirror/lang-html';
 import { css } from '@codemirror/lang-css';
 import { javascript } from '@codemirror/lang-javascript';
 import { yaml } from '@codemirror/lang-yaml';
@@ -84,15 +94,70 @@ interface SearchMatch {
   col: number;
 }
 
-function getLanguageExtension(format: ResponseFormat) {
+export function canBeautifyFormat(format: ResponseFormat): boolean {
+  return (
+    format === 'json' ||
+    format === 'ndjson' ||
+    format === 'jsonp' ||
+    format === 'xml' ||
+    format === 'html' ||
+    format === 'css' ||
+    format === 'urlencoded'
+  );
+}
+
+export function formatEditorDocument(view: EditorView, format: ResponseFormat): boolean {
+  if (view.state.readOnly) return false;
+  if (!canBeautifyFormat(format)) return true;
+  const current = view.state.doc.toString();
+  if (!current.trim()) return true;
+  const formatted = formatResponseText(current, format);
+  if (formatted !== current) {
+    view.dispatch({
+      changes: { from: 0, to: current.length, insert: formatted },
+      userEvent: 'input.format',
+    });
+  }
+  return true;
+}
+
+export function createEditorShortcutKeymap(getFormat: () => ResponseFormat): readonly KeyBinding[] {
+  return [
+    { key: 'Mod-d', run: copyLineDown },
+    { key: 'Mod-y', run: deleteLine },
+    // Keep redo accessible on Windows/Linux after Ctrl+Y is bound to deleteLine.
+    { key: 'Mod-Shift-z', run: redo, preventDefault: true },
+    {
+      key: 'Mod-Alt-l',
+      run: (view) => formatEditorDocument(view, getFormat()),
+    },
+  ];
+}
+
+export function getLanguageExtension(format: ResponseFormat) {
   switch (format) {
     case 'json':
     case 'ndjson':
-      return json();
+      return [
+        EditorState.languageData.of(() => [
+          { closeBrackets: { brackets: ['[', '{', '"'], before: ')]}:;>,' } },
+        ]),
+        json(),
+      ];
     case 'xml':
-      return xml();
+      return [
+        xml(),
+        xmlLanguage.data.of({
+          closeBrackets: { brackets: ['<', '"', "'", '(', '[', '{'], before: ')]}:;><' },
+        }),
+      ];
     case 'html':
-      return html();
+      return [
+        html(),
+        htmlLanguage.data.of({
+          closeBrackets: { brackets: ['<', '"', "'", '(', '[', '{'], before: ')]}:;><' },
+        }),
+      ];
     case 'css':
       return css();
     case 'javascript':
@@ -134,6 +199,8 @@ const mypostEditorTheme = EditorView.theme({
   '.cm-content': {
     padding: '8px 0',
     caretColor: 'var(--accent)',
+    userSelect: 'text',
+    WebkitUserSelect: 'text',
   },
   '.cm-line': {
     padding: '0 10px 0 6px',
@@ -170,7 +237,7 @@ const mypostEditorTheme = EditorView.theme({
   '&.cm-focused': {
     outline: 'none',
   },
-  '.cm-selectionBackground, &.cm-focused .cm-selectionBackground, ::selection': {
+  '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': {
     backgroundColor: 'color-mix(in srgb, var(--accent) 26%, transparent) !important',
   },
   '.cm-foldPlaceholder': {
@@ -269,9 +336,11 @@ export const JsonCodeEditor: React.FC<JsonCodeEditorProps> = ({
   const onChangeRef = useRef(onChange);
   const onKeyDownRef = useRef(onKeyDown);
   const readOnlyRef = useRef(readOnly);
+  const formatRef = useRef(format);
   onChangeRef.current = onChange;
   onKeyDownRef.current = onKeyDown;
   readOnlyRef.current = readOnly;
+  formatRef.current = format;
 
   const languageCompartment = useRef(new Compartment()).current;
   const readOnlyCompartment = useRef(new Compartment()).current;
@@ -358,8 +427,17 @@ export const JsonCodeEditor: React.FC<JsonCodeEditorProps> = ({
         mypostEditorTheme,
         search({ createPanel: () => ({ dom: hiddenSearchDom }) }),
         highlightSelectionMatches(),
-        keymap.of([...foldKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
+        keymap.of([
+          ...createEditorShortcutKeymap(() => formatRef.current),
+          ...closeBracketsKeymap,
+          ...foldKeymap,
+          ...defaultKeymap,
+          ...historyKeymap,
+          indentWithTab,
+        ]),
+        // Language must come before closeBrackets so XML/HTML autoCloseTags handles `>` before bracket-skip.
         languageCompartment.of(getLanguageExtension(format)),
+        closeBrackets(),
         readOnlyCompartment.of([
           EditorState.readOnly.of(readOnly),
           EditorView.editable.of(!readOnly),
@@ -542,36 +620,20 @@ export const JsonCodeEditor: React.FC<JsonCodeEditorProps> = ({
     format === 'javascript' ||
     format === 'yaml';
 
-  const canBeautify =
-    format === 'json' ||
-    format === 'ndjson' ||
-    format === 'jsonp' ||
-    format === 'xml' ||
-    format === 'html' ||
-    format === 'css' ||
-    format === 'urlencoded';
+  const canBeautify = canBeautifyFormat(format);
 
   const handleFormat = () => {
     if (readOnly || !onChange || !canBeautify) return;
+    const view = editorViewRef.current;
+    if (view) {
+      formatEditorDocument(view, format);
+      return;
+    }
     if (!(docText || '').trim()) return;
     const formatted = formatResponseText(docText, format);
     if (formatted !== docText) {
       lastEmittedValueRef.current = formatted;
       setDocText(formatted);
-      const view = editorViewRef.current;
-      if (view) {
-        const current = view.state.doc.toString();
-        if (current !== formatted) {
-          isSyncingRef.current = true;
-          try {
-            view.dispatch({
-              changes: { from: 0, to: current.length, insert: formatted },
-            });
-          } finally {
-            isSyncingRef.current = false;
-          }
-        }
-      }
       onChange(formatted);
     }
   };
@@ -610,11 +672,11 @@ export const JsonCodeEditor: React.FC<JsonCodeEditorProps> = ({
     <div
       onKeyDown={handleContainerKeyDown}
       style={{ minHeight }}
-      className={`flex flex-col bg-canvas border border-line rounded-lg overflow-hidden relative text-xs font-mono select-none ${className}`}
+      className={`flex flex-col bg-canvas border border-line rounded-lg overflow-hidden relative text-xs font-mono ${className}`}
     >
       {/* Sleek Top Toolbar */}
       {showToolbar && (
-        <div className="h-8 px-2.5 bg-subtle/50 border-b border-line flex items-center justify-between shrink-0">
+        <div className="h-8 px-2.5 bg-subtle/50 border-b border-line flex items-center justify-between shrink-0 select-none">
           {/* Left: Format Badge, Validation Indicator & Line Count */}
           <div className="flex items-center gap-2">
             <span className="px-1.5 py-0.5 rounded bg-surface border border-line text-[10px] font-mono font-semibold text-gray-300 uppercase select-none">
@@ -675,7 +737,7 @@ export const JsonCodeEditor: React.FC<JsonCodeEditorProps> = ({
                 type="button"
                 onClick={handleFormat}
                 className="p-1.5 rounded hover:bg-hover text-gray-400 hover:text-foreground transition flex items-center justify-center"
-                title={`美化 ${RESPONSE_FORMAT_LABELS[format]} 结构`}
+                title={`美化 ${RESPONSE_FORMAT_LABELS[format]} 结构 (Ctrl+Alt+L)`}
                 aria-label={`美化 ${RESPONSE_FORMAT_LABELS[format]}`}
               >
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />

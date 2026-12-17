@@ -2,7 +2,15 @@ import { describe, it, expect } from 'vitest';
 import { ApiDetail, ApiTreeNode, EnvironmentInfo } from '../src/common/types';
 import {
   buildProjectWorkspaceState,
+  clampSidebarWidth,
+  createDefaultWorkspaceLayout,
+  DEFAULT_SIDEBAR_WIDTH,
+  loadCachedUiLayout,
+  MAX_SIDEBAR_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+  normalizeWorkspaceLayout,
   normalizeWorkspaceState,
+  persistWorkspaceState,
   resolveRestoredProjectSession,
 } from '../src/renderer/src/utils/workspaceState';
 
@@ -209,5 +217,81 @@ describe('workspaceState', () => {
     expect(restored.activeTabId).toBeNull();
     expect(restored.activeDetail).toBeNull();
     expect(restored.activeFolder).toBeNull();
+  });
+
+  it('normalizes and clamps persisted layout values with backward-compatible defaults', () => {
+    expect(normalizeWorkspaceState({ activeProjectId: 'p1' }).layout).toEqual(
+      createDefaultWorkspaceLayout()
+    );
+
+    expect(
+      normalizeWorkspaceLayout({
+        sidebarWidth: 999,
+        httpReqHeightPercent: 5,
+        sseReqHeightPercent: 98.44,
+        wsUpperHeightPercent: Number.NaN,
+        wsLeftWidthPercent: 62.34,
+      })
+    ).toEqual({
+      sidebarWidth: MAX_SIDEBAR_WIDTH,
+      httpReqHeightPercent: 15,
+      sseReqHeightPercent: 85,
+      wsUpperHeightPercent: 45,
+      wsLeftWidthPercent: 62.3,
+    });
+
+    expect(clampSidebarWidth(100)).toBe(MIN_SIDEBAR_WIDTH);
+    expect(clampSidebarWidth(480, 420)).toBe(420);
+    expect(clampSidebarWidth(DEFAULT_SIDEBAR_WIDTH)).toBe(DEFAULT_SIDEBAR_WIDTH);
+  });
+
+  it('persists and synchronously restores cached UI layout for zero-flash startup', async () => {
+    const store = new Map<string, string>();
+    const prevStorage = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      },
+    });
+    try {
+      await persistWorkspaceState({
+        version: 1,
+        activeProjectId: 'proj-1',
+        activeNavTab: 'apis',
+        isSidebarCollapsed: true,
+        layout: {
+          sidebarWidth: 348,
+          httpReqHeightPercent: 58.5,
+          sseReqHeightPercent: 36,
+          wsUpperHeightPercent: 52,
+          wsLeftWidthPercent: 44,
+        },
+        projects: {},
+      });
+
+      expect(loadCachedUiLayout()).toEqual({
+        activeNavTab: 'apis',
+        isSidebarCollapsed: true,
+        layout: {
+          sidebarWidth: 348,
+          httpReqHeightPercent: 58.5,
+          sseReqHeightPercent: 36,
+          wsUpperHeightPercent: 52,
+          wsLeftWidthPercent: 44,
+        },
+      });
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: prevStorage,
+      });
+    }
   });
 });

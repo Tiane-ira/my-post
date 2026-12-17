@@ -55,6 +55,8 @@ interface SidebarProps {
   onOpenSettings: () => void;
   isCollapsed?: boolean;
   onToggleCollapse?: (collapsed: boolean) => void;
+  width?: number;
+  isResizing?: boolean;
 }
 
 interface DragOverState {
@@ -90,6 +92,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenSettings,
   isCollapsed: isCollapsedProp,
   onToggleCollapse,
+  width,
+  isResizing = false,
 }) => {
   const { confirm, toast } = useFeedback();
   const [isMoveModalOpen, setIsMoveModalOpen] = useState(false);
@@ -758,8 +762,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <div
-      className={`flex flex-col h-full min-h-0 bg-sidebar border-r border-line relative shrink-0 transition-all duration-200 ${
-        isCollapsed ? 'w-0 opacity-0 overflow-hidden border-none pointer-events-none' : 'w-[clamp(228px,16.5vw,280px)] min-w-0 opacity-100'
+      style={
+        !isCollapsed && typeof width === 'number'
+          ? { width: `${width}px`, maxWidth: 'calc(100% - 360px)' }
+          : undefined
+      }
+      className={`flex flex-col h-full min-h-0 bg-sidebar border-r border-line relative shrink-0 ${
+        isResizing ? 'transition-none' : 'transition-all duration-200'
+      } ${
+        isCollapsed
+          ? 'w-0 opacity-0 overflow-hidden border-none pointer-events-none'
+          : `${typeof width === 'number' ? '' : 'w-[clamp(228px,16.5vw,280px)] '}min-w-0 opacity-100`
       }`}
     >
       {/* Search & + Grid Actions Bar */}

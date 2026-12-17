@@ -57,28 +57,53 @@ struct ReadDocFileResult {
 
 #[cfg(target_os = "linux")]
 fn configure_linux_runtime_env() {
-    // 1. Disable DMABUF renderer by default to avoid white/black screen on VMs / domestic GPUs
-    let force_gpu = std::env::args().any(|a| a == "--enable-gpu")
-        || std::env::var("MYPOST_ENABLE_GPU").as_deref() == Ok("1");
-    if !force_gpu && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
-        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    // 1. Disable AT-SPI accessibility bridge by default to prevent synchronous D-Bus deadlocks
+    //    when focusing contenteditable / CodeMirror editors under WebKitGTK 4.1 on Linux desktops.
+    let enable_a11y = std::env::args().any(|a| a == "--enable-a11y")
+        || std::env::var("MYPOST_ENABLE_A11Y").as_deref() == Ok("1");
+    if !enable_a11y {
+        if std::env::var_os("NO_AT_BRIDGE").is_none() {
+            std::env::set_var("NO_AT_BRIDGE", "1");
+        }
+        if std::env::var_os("GTK_A11Y").is_none() {
+            std::env::set_var("GTK_A11Y", "none");
+        }
     }
 
-    // 2. Probe unprivileged user namespaces; disable WebKitGTK bwrap sandbox when restricted
+    // 2. Disable DMABUF renderer & accelerated compositing by default to avoid GPU/compositor
+    //    deadlocks, white/black screens, and UI freezes on Linux WebKitGTK 4.1 (NVIDIA/Mesa/Wayland).
+    let force_gpu = std::env::args().any(|a| a == "--enable-gpu")
+        || std::env::var("MYPOST_ENABLE_GPU").as_deref() == Ok("1");
+    if !force_gpu {
+        if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        }
+        if std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_none() {
+            std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+        }
+    } else if std::env::var_os("__NV_DISABLE_EXPLICIT_SYNC").is_none() {
+        std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
+    }
+
+    // 3. Probe unprivileged user namespaces; disable WebKitGTK bwrap sandbox when restricted
     let userns_disabled = fs::read_to_string("/proc/sys/kernel/unprivileged_userns_clone")
         .map(|s| s.trim() == "0")
         .unwrap_or(false);
+    let apparmor_userns_restricted =
+        fs::read_to_string("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+            .map(|s| s.trim() == "1")
+            .unwrap_or(false);
     let in_container = Path::new("/.dockerenv").exists()
         || Path::new("/run/.containerenv").exists()
         || std::env::var_os("container").is_some();
 
-    if (userns_disabled || in_container)
+    if (userns_disabled || apparmor_userns_restricted || in_container)
         && std::env::var_os("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS").is_none()
     {
         std::env::set_var("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS", "1");
     }
 
-    // 3. Ensure TMPDIR points to a writable user-owned directory
+    // 4. Ensure TMPDIR points to a writable user-owned directory
     let current_tmp = std::env::var("TMPDIR").unwrap_or_default();
     if current_tmp.is_empty() || current_tmp == "/tmp" || current_tmp == "/tmp/" {
         let cache_base = std::env::var("XDG_CACHE_HOME")
@@ -117,11 +142,28 @@ fn is_rect_visible_on_bounds(
     })
 }
 
+fn center_rect_on_monitor(
+    width: u32,
+    height: u32,
+    monitor: (i32, i32, u32, u32),
+) -> (i32, i32) {
+    let (mx, my, mw, mh) = monitor;
+    let dx = (mw as i32 - width as i32) / 2;
+    let dy = (mh as i32 - height as i32) / 2;
+    (mx.saturating_add(dx.max(0)), my.saturating_add(dy.max(0)))
+}
+
 fn reveal_window(win: &tauri::WebviewWindow, state: &AppState) {
-    if state.pending_restore_maximize.swap(false, Ordering::SeqCst) {
+    let should_maximize = state.pending_restore_maximize.load(Ordering::SeqCst);
+    if should_maximize {
+        // Keep pending_restore_maximize true while maximize/show emit OS resize events
         let _ = win.maximize();
+        let _ = win.show();
+        state.pending_restore_maximize.store(false, Ordering::SeqCst);
+        let _ = win.emit("window:maximized-changed", true);
+    } else {
+        let _ = win.show();
     }
-    let _ = win.show();
 }
 
 fn flush_window_state(state: &AppState) {
@@ -134,50 +176,74 @@ fn flush_window_state(state: &AppState) {
     }
 }
 
-fn record_window_state_change(win: &tauri::Window, state: &AppState) {
+fn capture_live_window_state(win: &tauri::Window, state: &AppState) -> bool {
     if win.label() != "main"
         || !state.window_state_ready.load(Ordering::SeqCst)
         || state.pending_restore_maximize.load(Ordering::SeqCst)
     {
-        return;
+        return false;
     }
-    if win.is_minimized().unwrap_or(false) {
-        return;
+    if win.is_minimized().unwrap_or(false) || !win.is_visible().unwrap_or(false) {
+        return false;
     }
 
     let is_max = win.is_maximized().unwrap_or(false);
-    {
-        let mut guard = state.window_state.lock().unwrap();
-        if is_max {
-            if let Some(ref mut ws) = *guard {
-                ws.maximized = true;
-            } else {
-                *guard = Some(WindowState {
-                    x: 0,
-                    y: 0,
-                    width: 1280,
-                    height: 820,
-                    maximized: true,
-                });
+    let mut guard = state.window_state.lock().unwrap();
+    let next = if is_max {
+        let mut ws = guard.clone().unwrap_or(WindowState {
+            x: 0,
+            y: 0,
+            width: 1280,
+            height: 820,
+            maximized: true,
+        });
+        ws.maximized = true;
+        // If maximized window moved to a different monitor (e.g. Win+Shift+Arrow), anchor restore coords to that monitor
+        if let Ok(Some(mon)) = win.current_monitor() {
+            let p = mon.position();
+            let s = mon.size();
+            let mon_bounds = (p.x, p.y, s.width, s.height);
+            if !is_rect_visible_on_bounds(ws.x, ws.y, ws.width, ws.height, &[mon_bounds]) {
+                let (cx, cy) = center_rect_on_monitor(ws.width, ws.height, mon_bounds);
+                ws.x = cx;
+                ws.y = cy;
             }
-        } else if let (Ok(pos), Ok(size)) = (win.outer_position(), win.inner_size()) {
-            if size.width >= 200 && size.height >= 200 && pos.x > -30000 && pos.y > -30000 {
-                *guard = Some(WindowState {
-                    x: pos.x,
-                    y: pos.y,
-                    width: size.width,
-                    height: size.height,
-                    maximized: false,
-                });
-            } else {
-                return;
+        }
+        ws
+    } else if let (Ok(pos), Ok(size)) = (win.outer_position(), win.inner_size()) {
+        if size.width >= 200 && size.height >= 200 && pos.x > -30000 && pos.y > -30000 {
+            WindowState {
+                x: pos.x,
+                y: pos.y,
+                width: size.width,
+                height: size.height,
+                maximized: false,
             }
         } else {
-            return;
+            return false;
         }
+    } else {
+        return false;
+    };
+
+    if guard.as_ref() == Some(&next) {
+        return false;
+    }
+    *guard = Some(next);
+    state.window_state_dirty.store(true, Ordering::SeqCst);
+    true
+}
+
+fn capture_and_flush_window_state(win: &tauri::Window, state: &AppState) {
+    let _ = capture_live_window_state(win, state);
+    flush_window_state(state);
+}
+
+fn record_window_state_change(win: &tauri::Window, state: &AppState) {
+    if !capture_live_window_state(win, state) {
+        return;
     }
 
-    state.window_state_dirty.store(true, Ordering::SeqCst);
     let seq = state.window_state_seq.fetch_add(1, Ordering::SeqCst) + 1;
     let file_db = state.file_db.clone();
     let ws_arc = state.window_state.clone();
@@ -211,10 +277,14 @@ fn restore_main_window_state(win: &tauri::WebviewWindow, state: &AppState) {
 
         let mut width = ws.width.max(400);
         let mut height = ws.height.max(300);
+        let mut restored_x = ws.x;
+        let mut restored_y = ws.y;
 
         if is_rect_visible_on_bounds(ws.x, ws.y, width, height, &monitors) {
             let _ = win.set_position(tauri::PhysicalPosition::new(ws.x, ws.y));
             let _ = win.set_size(tauri::PhysicalSize::new(width, height));
+            // Re-apply position after size to prevent Windows mixed-DPI WM_DPICHANGED drift
+            let _ = win.set_position(tauri::PhysicalPosition::new(ws.x, ws.y));
         } else {
             if let Ok(Some(primary)) = win.primary_monitor() {
                 let ps = primary.size();
@@ -223,18 +293,36 @@ fn restore_main_window_state(win: &tauri::WebviewWindow, state: &AppState) {
             }
             let _ = win.set_size(tauri::PhysicalSize::new(width, height));
             let _ = win.center();
+            if let Ok(pos) = win.outer_position() {
+                restored_x = pos.x;
+                restored_y = pos.y;
+            }
         }
 
         if ws.maximized {
             state.pending_restore_maximize.store(true, Ordering::SeqCst);
         }
         *state.window_state.lock().unwrap() = Some(WindowState {
+            x: restored_x,
+            y: restored_y,
             width,
             height,
-            ..ws
+            maximized: ws.maximized,
         });
     } else {
         let _ = win.center();
+        if let (Ok(pos), Ok(size)) = (win.outer_position(), win.inner_size()) {
+            if size.width >= 200 && size.height >= 200 && pos.x > -30000 && pos.y > -30000 {
+                *state.window_state.lock().unwrap() = Some(WindowState {
+                    x: pos.x,
+                    y: pos.y,
+                    width: size.width,
+                    height: size.height,
+                    maximized: false,
+                });
+                state.window_state_dirty.store(true, Ordering::SeqCst);
+            }
+        }
     }
     state.window_state_ready.store(true, Ordering::SeqCst);
 }
@@ -324,6 +412,7 @@ fn window_maximize(app: AppHandle) {
 #[tauri::command]
 fn window_close(app: AppHandle, state: State<'_, AppState>) {
     if let Some(w) = app.get_webview_window("main") {
+        capture_and_flush_window_state(&w.as_ref().window(), &state);
         if !state.is_quitting.load(Ordering::SeqCst) && state.close_to_tray.load(Ordering::SeqCst) {
             let _ = w.hide();
         } else {
@@ -348,7 +437,11 @@ fn app_show_main_window(app: AppHandle, state: State<'_, AppState>) {
 
 #[tauri::command]
 async fn app_quit(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    flush_window_state(&state);
+    if let Some(w) = app.get_webview_window("main") {
+        capture_and_flush_window_state(&w.as_ref().window(), &state);
+    } else {
+        flush_window_state(&state);
+    }
     state.is_quitting.store(true, Ordering::SeqCst);
     state.doc_share.stop().await;
     app.exit(0);
@@ -858,12 +951,18 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
             "show" => show_main_window(app),
             "hide" => {
                 if let Some(w) = app.get_webview_window("main") {
+                    let state = app.state::<AppState>();
+                    capture_and_flush_window_state(&w.as_ref().window(), &state);
                     let _ = w.hide();
                 }
             }
             "quit" => {
                 let state = app.state::<AppState>();
-                flush_window_state(&state);
+                if let Some(w) = app.get_webview_window("main") {
+                    capture_and_flush_window_state(&w.as_ref().window(), &state);
+                } else {
+                    flush_window_state(&state);
+                }
                 state.is_quitting.store(true, Ordering::SeqCst);
                 let ds = state.doc_share.clone();
                 tauri::async_runtime::block_on(async move {
@@ -884,6 +983,8 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
                     let visible = w.is_visible().unwrap_or(false);
                     let focused = w.is_focused().unwrap_or(false);
                     if visible && focused {
+                        let state = app.state::<AppState>();
+                        capture_and_flush_window_state(&w.as_ref().window(), &state);
                         let _ = w.hide();
                     } else {
                         show_main_window(app);
@@ -1011,7 +1112,7 @@ fn main() {
                 WindowEvent::CloseRequested { api, .. } => {
                     let app = win.app_handle();
                     let state = app.state::<AppState>();
-                    flush_window_state(&state);
+                    capture_and_flush_window_state(win, &state);
                     if !state.is_quitting.load(Ordering::SeqCst)
                         && state.close_to_tray.load(Ordering::SeqCst)
                     {
@@ -1102,7 +1203,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::is_rect_visible_on_bounds;
+    use super::{center_rect_on_monitor, is_rect_visible_on_bounds};
 
     #[test]
     fn test_window_bounds_visibility() {
@@ -1118,5 +1219,18 @@ mod tests {
         assert!(!is_rect_visible_on_bounds(-32000, -32000, 160, 28, &monitors));
         // Title bar stuck above top edge
         assert!(!is_rect_visible_on_bounds(100, -100, 1280, 820, &monitors));
+    }
+
+    #[test]
+    fn test_center_rect_on_monitor() {
+        assert_eq!(
+            center_rect_on_monitor(1280, 820, (1920, 0, 1920, 1080)),
+            (2240, 130)
+        );
+        // Oversized window clamps to monitor top-left
+        assert_eq!(
+            center_rect_on_monitor(2000, 1200, (-1920, 0, 1920, 1080)),
+            (-1920, 0)
+        );
     }
 }

@@ -262,6 +262,8 @@ interface SseWorkbenchProps {
   globalParams?: GlobalParams;
   onMoveApi?: (targetId: string, newParentId: string) => Promise<void> | void;
   onSseSnapshot?: (targetId: string, response: HttpResponseResult | null, events: SseEventItem[]) => void;
+  reqHeightPercent?: number;
+  onReqHeightPercentChange?: (percent: number) => void;
 }
 
 export const SseWorkbench: React.FC<SseWorkbenchProps> = ({
@@ -280,6 +282,8 @@ export const SseWorkbench: React.FC<SseWorkbenchProps> = ({
   globalParams,
   onMoveApi,
   onSseSnapshot,
+  reqHeightPercent: reqHeightPercentProp,
+  onReqHeightPercentChange,
 }) => {
   const { toast } = useFeedback();
   const [isMoveModalOpen, setIsMoveModalOpen] = useState(false);
@@ -363,7 +367,17 @@ export const SseWorkbench: React.FC<SseWorkbenchProps> = ({
   const [allExpanded, setAllExpanded] = useState<boolean>(true);
 
   // Vertical split resizer state between RequestEditor and ResponseViewer
-  const [reqHeightPercent, setReqHeightPercent] = useState<number>(42);
+  const [internalReqHeightPercent, setInternalReqHeightPercent] = useState<number>(
+    reqHeightPercentProp ?? 42
+  );
+  const reqHeightPercent = reqHeightPercentProp ?? internalReqHeightPercent;
+  const updateReqHeightPercent = React.useCallback(
+    (percent: number) => {
+      setInternalReqHeightPercent(percent);
+      onReqHeightPercentChange?.(percent);
+    },
+    [onReqHeightPercentChange]
+  );
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const splitContainerRef = useRef<HTMLDivElement>(null);
 
@@ -376,8 +390,8 @@ export const SseWorkbench: React.FC<SseWorkbenchProps> = ({
       const relativeY = e.clientY - rect.top;
       const totalH = rect.height;
       if (totalH > 0) {
-        const percent = Math.min(Math.max((relativeY / totalH) * 100, 15), 85);
-        setReqHeightPercent(percent);
+        const percent = Math.round(Math.min(Math.max((relativeY / totalH) * 100, 15), 85) * 10) / 10;
+        updateReqHeightPercent(percent);
       }
     };
 
@@ -392,13 +406,15 @@ export const SseWorkbench: React.FC<SseWorkbenchProps> = ({
 
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('blur', handleMouseUp);
     return () => {
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('blur', handleMouseUp);
       document.body.style.userSelect = '';
       document.body.style.cursor = '';
     };
-  }, [isDragging]);
+  }, [isDragging, updateReqHeightPercent]);
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -2015,7 +2031,7 @@ export const SseWorkbench: React.FC<SseWorkbenchProps> = ({
         {/* Vertical Drag Resizer Bar */}
         <div
           onMouseDown={() => setIsDragging(true)}
-          onDoubleClick={() => setReqHeightPercent(42)}
+          onDoubleClick={() => updateReqHeightPercent(42)}
           className={`h-1.5 hover:h-2 bg-subtle hover:bg-accent/40 border-y border-line cursor-row-resize transition-all flex items-center justify-center select-none group z-10 shrink-0 ${
             isDragging ? 'bg-accent/50 h-2' : ''
           }`}

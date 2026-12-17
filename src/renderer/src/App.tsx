@@ -31,10 +31,16 @@ import { useFeedback } from './components/FeedbackContext';
 import { getAutoCheckEnabled, checkForUpdates } from './utils/updateChecker';
 import {
   buildProjectWorkspaceState,
+  clampSidebarWidth,
   createEmptyWorkspaceState,
+  DEFAULT_SIDEBAR_WIDTH,
+  loadCachedUiLayout,
   loadWorkspaceState,
+  MAX_SIDEBAR_WIDTH,
+  MIN_SIDEBAR_WIDTH,
   persistWorkspaceState,
   resolveRestoredProjectSession,
+  WorkspaceLayoutState,
   WorkspaceState,
 } from './utils/workspaceState';
 
@@ -223,9 +229,33 @@ export const App: React.FC = () => {
     }
   };
 
-  // Top-level Navigation View ('apis' | 'shares')
-  const [activeNavTab, setActiveNavTab] = useState<'apis' | 'shares'>('apis');
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  // Top-level Navigation View & Persisted Layout State
+  const initialUiLayoutRef = useRef<ReturnType<typeof loadCachedUiLayout> | null>(null);
+  if (!initialUiLayoutRef.current) {
+    initialUiLayoutRef.current = loadCachedUiLayout();
+  }
+  const [activeNavTab, setActiveNavTab] = useState<'apis' | 'shares'>(
+    initialUiLayoutRef.current.activeNavTab
+  );
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(
+    initialUiLayoutRef.current.isSidebarCollapsed
+  );
+  const [layout, setLayout] = useState<WorkspaceLayoutState>(initialUiLayoutRef.current.layout);
+  const [isResizingSidebar, setIsResizingSidebar] = useState(false);
+  const apiLayoutRef = useRef<HTMLDivElement>(null);
+
+  const updateLayout = useCallback((patch: Partial<WorkspaceLayoutState>) => {
+    setLayout((prev) => {
+      let changed = false;
+      for (const [k, v] of Object.entries(patch)) {
+        if (prev[k as keyof WorkspaceLayoutState] !== v) {
+          changed = true;
+          break;
+        }
+      }
+      return changed ? { ...prev, ...patch } : prev;
+    });
+  }, []);
 
   // Workspace & Tab Session Persistence Refs
   const workspaceStateRef = useRef<WorkspaceState>(createEmptyWorkspaceState());
@@ -239,8 +269,9 @@ export const App: React.FC = () => {
     tabs: [] as TabItem[],
     activeTabId: null as string | null,
     treeItems: [] as ApiTreeNode[],
-    activeNavTab: 'apis' as 'apis' | 'shares',
-    isSidebarCollapsed: false,
+    activeNavTab: initialUiLayoutRef.current.activeNavTab,
+    isSidebarCollapsed: initialUiLayoutRef.current.isSidebarCollapsed,
+    layout: initialUiLayoutRef.current.layout,
   });
   liveRefs.current = {
     currentProject,
@@ -250,28 +281,34 @@ export const App: React.FC = () => {
     treeItems,
     activeNavTab,
     isSidebarCollapsed,
+    layout,
   };
 
-  const captureWorkspaceSnapshot = useCallback((): WorkspaceState | null => {
+  const captureWorkspaceSnapshot = useCallback((): WorkspaceState => {
     const snap = liveRefs.current;
-    if (!snap.currentProject) return null;
+    const projects = snap.currentProject
+      ? {
+          ...workspaceStateRef.current.projects,
+          [snap.currentProject.project_id]: buildProjectWorkspaceState({
+            selectedEnvId: snap.currentEnv ? snap.currentEnv.env_id : null,
+            tabs: snap.tabs,
+            activeTabId: snap.activeTabId,
+            treeItems: snap.treeItems,
+            modifiedApis: modifiedApisRef.current,
+            cachedApis: apiDetailsCacheRef.current,
+          }),
+        }
+      : workspaceStateRef.current.projects;
     const nextState: WorkspaceState = {
       ...workspaceStateRef.current,
       version: 1,
-      activeProjectId: snap.currentProject.project_id,
+      activeProjectId: snap.currentProject
+        ? snap.currentProject.project_id
+        : workspaceStateRef.current.activeProjectId,
       activeNavTab: snap.activeNavTab,
       isSidebarCollapsed: snap.isSidebarCollapsed,
-      projects: {
-        ...workspaceStateRef.current.projects,
-        [snap.currentProject.project_id]: buildProjectWorkspaceState({
-          selectedEnvId: snap.currentEnv ? snap.currentEnv.env_id : null,
-          tabs: snap.tabs,
-          activeTabId: snap.activeTabId,
-          treeItems: snap.treeItems,
-          modifiedApis: modifiedApisRef.current,
-          cachedApis: apiDetailsCacheRef.current,
-        }),
-      },
+      layout: snap.layout,
+      projects,
     };
     workspaceStateRef.current = nextState;
     return nextState;
@@ -286,7 +323,6 @@ export const App: React.FC = () => {
       return Promise.resolve();
     }
     const next = captureWorkspaceSnapshot();
-    if (!next) return Promise.resolve();
     return persistWorkspaceState(next);
   }, [captureWorkspaceSnapshot]);
 
@@ -302,6 +338,69 @@ export const App: React.FC = () => {
       }, delayMs);
     },
     [flushWorkspaceSave]
+  );
+
+  // Horizontal drag resize for the API management sidebar
+  useEffect(() => {
+    if (!isResizingSidebar) return;
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const container = apiLayoutRef.current;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      const rawWidth = e.clientX - rect.left;
+      const dynamicMax = Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, rect.width - 360));
+      updateLayout({ sidebarWidth: clampSidebarWidth(rawWidth, dynamicMax) });
+    };
+
+    const handlePointerUp = () => {
+      setIsResizingSidebar(false);
+      void flushWorkspaceSave();
+    };
+
+    document.body.style.userSelect = 'none';
+    document.body.style.cursor = 'col-resize';
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    window.addEventListener('blur', handlePointerUp);
+    return () => {
+      document.body.style.userSelect = '';
+      document.body.style.cursor = '';
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+      window.removeEventListener('blur', handlePointerUp);
+    };
+  }, [isResizingSidebar, updateLayout, flushWorkspaceSave]);
+
+  const handleSidebarResizerKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      const step = e.shiftKey ? 40 : 16;
+      const containerWidth = apiLayoutRef.current?.getBoundingClientRect().width;
+      const dynamicMax = containerWidth
+        ? Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, containerWidth - 360))
+        : MAX_SIDEBAR_WIDTH;
+
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        updateLayout({ sidebarWidth: clampSidebarWidth(layout.sidebarWidth - step, dynamicMax) });
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        updateLayout({ sidebarWidth: clampSidebarWidth(layout.sidebarWidth + step, dynamicMax) });
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        updateLayout({ sidebarWidth: MIN_SIDEBAR_WIDTH });
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        updateLayout({ sidebarWidth: dynamicMax });
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        updateLayout({ sidebarWidth: DEFAULT_SIDEBAR_WIDTH });
+      }
+    },
+    [layout.sidebarWidth, updateLayout]
   );
 
   // Shortcuts: Ctrl+B, Ctrl+T, Ctrl+W, Ctrl+D, Ctrl+Shift+S, Ctrl+,
@@ -358,6 +457,7 @@ export const App: React.FC = () => {
         workspaceStateRef.current = savedWorkspace;
         setActiveNavTab(savedWorkspace.activeNavTab);
         setIsSidebarCollapsed(savedWorkspace.isSidebarCollapsed);
+        setLayout(savedWorkspace.layout);
 
         const validProjects = list || [];
         setProjects(validProjects);
@@ -404,9 +504,9 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Persist workspace state on discrete UI changes
+  // Persist workspace state on discrete UI & layout changes
   useEffect(() => {
-    if (!hasHydratedRef.current || isLoadingProjectRef.current || !currentProject) return;
+    if (!hasHydratedRef.current || isLoadingProjectRef.current) return;
     scheduleWorkspaceSave(150);
   }, [
     currentProject?.project_id,
@@ -415,6 +515,7 @@ export const App: React.FC = () => {
     activeTabId,
     activeNavTab,
     isSidebarCollapsed,
+    layout,
     scheduleWorkspaceSave,
   ]);
 
@@ -1608,6 +1709,16 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleSaveEnv = async (env: EnvironmentInfo) => {
+    if (!currentProject) return;
+    await window.mypostAPI.saveEnv(currentProject.project_id, env);
+    const nextEnvs = await window.mypostAPI.getEnvs(currentProject.project_id);
+    setEnvs(nextEnvs);
+    if (!currentEnv || currentEnv.env_id === env.env_id) {
+      setCurrentEnv(env);
+    }
+  };
+
   const handleSaveGlobalParams = async (params: GlobalParams) => {
     if (!currentProject) return;
     await window.mypostAPI.saveGlobalParams(currentProject.project_id, params);
@@ -1758,13 +1869,15 @@ export const App: React.FC = () => {
 
         {/* View 1: API Management Page (Sidebar + Workbench) */}
         {activeNavTab === 'apis' && (
-          <div className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
+          <div ref={apiLayoutRef} className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
             {/* Left Sidebar */}
             <Sidebar
               treeItems={treeItems}
               activeApiId={activeTabId}
               isCollapsed={isSidebarCollapsed}
               onToggleCollapse={setIsSidebarCollapsed}
+              width={layout.sidebarWidth}
+              isResizing={isResizingSidebar}
               onSelectApi={(id) => openApiTab(id)}
               onSelectFolder={(id) => openFolderTab(id)}
               onCreateApi={handleCreateApi}
@@ -1792,6 +1905,39 @@ export const App: React.FC = () => {
               onOpenSettings={() => setIsSettingsModalOpen(true)}
             />
 
+            {/* Sidebar Horizontal Resize Handle */}
+            {!isSidebarCollapsed && (
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="调整左侧接口列表宽度"
+                aria-valuenow={layout.sidebarWidth}
+                aria-valuemin={MIN_SIDEBAR_WIDTH}
+                aria-valuemax={MAX_SIDEBAR_WIDTH}
+                tabIndex={0}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return;
+                  e.preventDefault();
+                  setIsResizingSidebar(true);
+                }}
+                onDoubleClick={() => updateLayout({ sidebarWidth: DEFAULT_SIDEBAR_WIDTH })}
+                onKeyDown={handleSidebarResizerKeyDown}
+                style={{ touchAction: 'pan-y' }}
+                title="左右拖动调整侧边栏宽度（双击恢复默认宽度）"
+                className={`relative w-1.5 -mx-0.5 shrink-0 cursor-col-resize select-none z-20 flex items-center justify-center group transition-colors focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-0 ${
+                  isResizingSidebar ? 'bg-accent/45' : 'hover:bg-accent/35 focus-visible:bg-accent/35'
+                }`}
+              >
+                <div
+                  className={`w-0.5 h-8 rounded-full transition-colors ${
+                    isResizingSidebar
+                      ? 'bg-accent'
+                      : 'bg-transparent group-hover:bg-accent group-focus-visible:bg-accent'
+                  }`}
+                />
+              </div>
+            )}
+
             {/* Center / Right Workbench */}
             <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-canvas">
               {/* Tab Strip + Right Env Selector */}
@@ -1812,6 +1958,8 @@ export const App: React.FC = () => {
                 currentEnv={currentEnv}
                 globalParams={globalParams}
                 onSelectEnv={(e) => setCurrentEnv(e)}
+                onSaveEnv={handleSaveEnv}
+                onSaveGlobalParams={handleSaveGlobalParams}
                 onOpenEnvModal={(targetEnvId) => {
                   setEnvModalInitialTab(targetEnvId || null);
                   setIsEnvModalOpen(true);
@@ -1853,6 +2001,10 @@ export const App: React.FC = () => {
                           globalParams={globalParams}
                           onMoveApi={handleMoveApi}
                           onSseSnapshot={handleSseSnapshot}
+                          reqHeightPercent={layout.sseReqHeightPercent}
+                          onReqHeightPercentChange={(sseReqHeightPercent) =>
+                            updateLayout({ sseReqHeightPercent })
+                          }
                         />
                       ) : (
                         <WebSocketWorkbench
@@ -1873,6 +2025,14 @@ export const App: React.FC = () => {
                           folderDetails={mergedFolderDetails}
                           globalParams={globalParams}
                           onMoveApi={handleMoveApi}
+                          upperHeightPercent={layout.wsUpperHeightPercent}
+                          onUpperHeightPercentChange={(wsUpperHeightPercent) =>
+                            updateLayout({ wsUpperHeightPercent })
+                          }
+                          leftWidthPercent={layout.wsLeftWidthPercent}
+                          onLeftWidthPercentChange={(wsLeftWidthPercent) =>
+                            updateLayout({ wsLeftWidthPercent })
+                          }
                         />
                       )}
                     </div>
@@ -1922,6 +2082,10 @@ export const App: React.FC = () => {
                         onExtractVariable={handleExtractVariable}
                         treeItems={treeItems}
                         onMoveApi={handleMoveApi}
+                        reqHeightPercent={layout.httpReqHeightPercent}
+                        onReqHeightPercentChange={(httpReqHeightPercent) =>
+                          updateLayout({ httpReqHeightPercent })
+                        }
                       />
                     );
                   })()}
@@ -2034,16 +2198,7 @@ export const App: React.FC = () => {
             currentEnv={currentEnv}
             initialEnvId={envModalInitialTab}
             globalParams={globalParams}
-            onSaveEnv={async (env) => {
-              if (currentProject) {
-                await window.mypostAPI.saveEnv(currentProject.project_id, env);
-                const nextEnvs = await window.mypostAPI.getEnvs(currentProject.project_id);
-                setEnvs(nextEnvs);
-                if (!currentEnv || currentEnv.env_id === env.env_id) {
-                  setCurrentEnv(env);
-                }
-              }
-            }}
+            onSaveEnv={handleSaveEnv}
             onDeleteEnv={async (envId) => {
               if (currentProject) {
                 await window.mypostAPI.deleteEnv(currentProject.project_id, envId);

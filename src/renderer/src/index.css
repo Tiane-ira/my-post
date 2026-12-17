@@ -452,6 +452,36 @@
   scrollbar-width: none;
 }
 
+/* Smooth edge fade for overflowing tab strip without clipping focus outlines */
+@property --tab-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --tab-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.tab-strip-scroller {
+  --tab-fade-size: 20px;
+  mask:
+    linear-gradient(black, black) no-clip subtract,
+    linear-gradient(to right, black, transparent) 0 0 / var(--tab-fade-start) 100% no-repeat no-clip,
+    linear-gradient(to right, transparent, black) 100% 0 / var(--tab-fade-end) 100% no-repeat no-clip;
+  transition: --tab-fade-start 0.15s ease, --tab-fade-end 0.15s ease;
+}
+
+.tab-strip-scroller[data-fade-start="true"] {
+  --tab-fade-start: var(--tab-fade-size);
+}
+
+.tab-strip-scroller[data-fade-end="true"] {
+  --tab-fade-end: var(--tab-fade-size);
+}
+
 /* High-performance hardware-accelerated rendering for infinite data streams */
 .stream-item-perf {
   content-visibility: auto;

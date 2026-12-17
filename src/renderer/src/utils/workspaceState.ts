@@ -21,11 +21,28 @@ export interface ProjectWorkspaceState {
   drafts?: Record<string, ApiDetail>;
 }
 
+export const DEFAULT_SIDEBAR_WIDTH = 260;
+export const MIN_SIDEBAR_WIDTH = 180;
+export const MAX_SIDEBAR_WIDTH = 560;
+export const DEFAULT_HTTP_REQ_HEIGHT_PERCENT = 45;
+export const DEFAULT_SSE_REQ_HEIGHT_PERCENT = 42;
+export const DEFAULT_WS_UPPER_HEIGHT_PERCENT = 45;
+export const DEFAULT_WS_LEFT_WIDTH_PERCENT = 50;
+
+export interface WorkspaceLayoutState {
+  sidebarWidth: number;
+  httpReqHeightPercent: number;
+  sseReqHeightPercent: number;
+  wsUpperHeightPercent: number;
+  wsLeftWidthPercent: number;
+}
+
 export interface WorkspaceState {
   version: 1;
   activeProjectId: string | null;
   activeNavTab: 'apis' | 'shares';
   isSidebarCollapsed: boolean;
+  layout: WorkspaceLayoutState;
   projects: Record<string, ProjectWorkspaceState>;
 }
 
@@ -43,6 +60,45 @@ export interface RestoredProjectSession {
 }
 
 const FALLBACK_STORAGE_KEY = 'mypost:workspace:state:v1';
+const LAYOUT_CACHE_STORAGE_KEY = 'mypost:workspace:layout:v1';
+
+function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(Math.max(value, min), max);
+}
+
+export function clampSidebarWidth(width: number, maxWidth: number = MAX_SIDEBAR_WIDTH): number {
+  const effectiveMax = Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, maxWidth));
+  return Math.round(clampNumber(width, MIN_SIDEBAR_WIDTH, effectiveMax, DEFAULT_SIDEBAR_WIDTH));
+}
+
+export function createDefaultWorkspaceLayout(): WorkspaceLayoutState {
+  return {
+    sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
+    httpReqHeightPercent: DEFAULT_HTTP_REQ_HEIGHT_PERCENT,
+    sseReqHeightPercent: DEFAULT_SSE_REQ_HEIGHT_PERCENT,
+    wsUpperHeightPercent: DEFAULT_WS_UPPER_HEIGHT_PERCENT,
+    wsLeftWidthPercent: DEFAULT_WS_LEFT_WIDTH_PERCENT,
+  };
+}
+
+export function normalizeWorkspaceLayout(raw: unknown): WorkspaceLayoutState {
+  if (!raw || typeof raw !== 'object') return createDefaultWorkspaceLayout();
+  const obj = raw as Record<string, unknown>;
+  return {
+    sidebarWidth: Math.round(
+      clampNumber(obj.sidebarWidth, MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH, DEFAULT_SIDEBAR_WIDTH)
+    ),
+    httpReqHeightPercent:
+      Math.round(clampNumber(obj.httpReqHeightPercent, 15, 85, DEFAULT_HTTP_REQ_HEIGHT_PERCENT) * 10) / 10,
+    sseReqHeightPercent:
+      Math.round(clampNumber(obj.sseReqHeightPercent, 15, 85, DEFAULT_SSE_REQ_HEIGHT_PERCENT) * 10) / 10,
+    wsUpperHeightPercent:
+      Math.round(clampNumber(obj.wsUpperHeightPercent, 15, 85, DEFAULT_WS_UPPER_HEIGHT_PERCENT) * 10) / 10,
+    wsLeftWidthPercent:
+      Math.round(clampNumber(obj.wsLeftWidthPercent, 20, 80, DEFAULT_WS_LEFT_WIDTH_PERCENT) * 10) / 10,
+  };
+}
 
 export function createEmptyWorkspaceState(): WorkspaceState {
   return {
@@ -50,8 +106,53 @@ export function createEmptyWorkspaceState(): WorkspaceState {
     activeProjectId: null,
     activeNavTab: 'apis',
     isSidebarCollapsed: false,
+    layout: createDefaultWorkspaceLayout(),
     projects: {},
   };
+}
+
+export function loadCachedUiLayout(): {
+  activeNavTab: 'apis' | 'shares';
+  isSidebarCollapsed: boolean;
+  layout: WorkspaceLayoutState;
+} {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const rawStr = localStorage.getItem(LAYOUT_CACHE_STORAGE_KEY);
+      if (rawStr) {
+        const parsed = JSON.parse(rawStr) as Record<string, unknown>;
+        return {
+          activeNavTab: parsed?.activeNavTab === 'shares' ? 'shares' : 'apis',
+          isSidebarCollapsed: Boolean(parsed?.isSidebarCollapsed),
+          layout: normalizeWorkspaceLayout(parsed?.layout),
+        };
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return {
+    activeNavTab: 'apis',
+    isSidebarCollapsed: false,
+    layout: createDefaultWorkspaceLayout(),
+  };
+}
+
+function cacheUiLayout(state: WorkspaceState): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(
+        LAYOUT_CACHE_STORAGE_KEY,
+        JSON.stringify({
+          activeNavTab: state.activeNavTab,
+          isSidebarCollapsed: state.isSidebarCollapsed,
+          layout: state.layout,
+        })
+      );
+    }
+  } catch {
+    // Ignore storage write errors
+  }
 }
 
 export function normalizeWorkspaceState(raw: unknown): WorkspaceState {
@@ -114,6 +215,7 @@ export function normalizeWorkspaceState(raw: unknown): WorkspaceState {
     activeProjectId: typeof obj.activeProjectId === 'string' ? obj.activeProjectId : null,
     activeNavTab: obj.activeNavTab === 'shares' ? 'shares' : 'apis',
     isSidebarCollapsed: Boolean(obj.isSidebarCollapsed),
+    layout: normalizeWorkspaceLayout(obj.layout),
     projects,
   };
 }
@@ -319,7 +421,9 @@ export async function loadWorkspaceState(): Promise<WorkspaceState> {
     if (typeof window !== 'undefined' && window.mypostAPI?.getWorkspaceState) {
       const raw = await window.mypostAPI.getWorkspaceState();
       if (raw) {
-        return normalizeWorkspaceState(raw);
+        const normalized = normalizeWorkspaceState(raw);
+        cacheUiLayout(normalized);
+        return normalized;
       }
     }
   } catch (err) {
@@ -329,7 +433,9 @@ export async function loadWorkspaceState(): Promise<WorkspaceState> {
     if (typeof localStorage !== 'undefined') {
       const rawStr = localStorage.getItem(FALLBACK_STORAGE_KEY);
       if (rawStr) {
-        return normalizeWorkspaceState(JSON.parse(rawStr));
+        const normalized = normalizeWorkspaceState(JSON.parse(rawStr));
+        cacheUiLayout(normalized);
+        return normalized;
       }
     }
   } catch {
@@ -339,6 +445,7 @@ export async function loadWorkspaceState(): Promise<WorkspaceState> {
 }
 
 export async function persistWorkspaceState(state: WorkspaceState): Promise<void> {
+  cacheUiLayout(state);
   try {
     if (typeof window !== 'undefined' && window.mypostAPI?.saveWorkspaceState) {
       await window.mypostAPI.saveWorkspaceState(state);

@@ -13,7 +13,12 @@ import { FolderWorkbench } from '../src/renderer/src/components/FolderWorkbench'
 import { ShareManagementPage } from '../src/renderer/src/components/ShareManagementPage';
 import { DocPreview } from '../src/renderer/src/components/DocPreview';
 import { TitleBar } from '../src/renderer/src/components/TitleBar';
-import { TabManager } from '../src/renderer/src/components/TabManager';
+import {
+  computeHiddenTabs,
+  TabItem,
+  TabManager,
+  updateVariableValue,
+} from '../src/renderer/src/components/TabManager';
 import { KeyValueTable } from '../src/renderer/src/components/KeyValueTable';
 import { JsonCodeEditor } from '../src/renderer/src/components/JsonCodeEditor';
 import { InheritedParamItem } from '../src/common/paramUtils';
@@ -592,8 +597,10 @@ describe('Modal Rendering Diagnostics', () => {
 
     const tabHtml = renderToString(
       <TabManager
-        tabs={[]}
-        activeTabId={null}
+        tabs={[
+          { id: 't1', name: '获取用户', method: 'GET', type: 'api', isDirty: false },
+        ]}
+        activeTabId="t1"
         onSelectTab={() => {}}
         onCloseTab={() => {}}
         onNewTab={() => {}}
@@ -605,6 +612,64 @@ describe('Modal Rendering Diagnostics', () => {
       />
     );
     expect(tabHtml).toContain('Prod');
+    expect(tabHtml).toContain('获取用户');
+    // Removed "+" new blank tab button and "⋯" more actions button from the tab bar
+    expect(tabHtml).not.toContain('新建空白请求标签');
+    expect(tabHtml).not.toContain('更多标签操作');
+  });
+
+  it('computes hidden tabs dynamically as the tab strip scrolls left and right', () => {
+    const tabs: TabItem[] = [
+      { id: 't1', name: 'Tab 1', method: 'GET', type: 'api' },
+      { id: 't2', name: 'Tab 2', method: 'POST', type: 'api' },
+      { id: 't3', name: 'Tab 3', method: 'PUT', type: 'api' },
+      { id: 't4', name: 'Tab 4', method: 'DELETE', type: 'api' },
+      { id: 't5', name: 'Tab 5', method: 'GET', type: 'sse' },
+    ];
+    const container = { left: 100, right: 400 }; // 300px viewport
+
+    // Each tab is 120px wide; scrollLeft = 0 -> t1, t2 visible; t3 partially clipped right; t4, t5 hidden right
+    const makeRects = (scrollLeft: number) =>
+      tabs.map((tab, idx) => ({
+        id: tab.id,
+        left: 100 + idx * 120 - scrollLeft,
+        right: 100 + (idx + 1) * 120 - scrollLeft,
+      }));
+
+    expect(
+      computeHiddenTabs(tabs, container, makeRects(0)).map((e) => `${e.side}:${e.tab.id}`)
+    ).toEqual(['right:t3', 'right:t4', 'right:t5']);
+
+    // Scroll right by 120px (mouse wheel down) -> t1 moves to left hidden, t3 enters view
+    expect(
+      computeHiddenTabs(tabs, container, makeRects(120)).map((e) => `${e.side}:${e.tab.id}`)
+    ).toEqual(['left:t1', 'right:t4', 'right:t5']);
+
+    // Scroll right to the end (300px) -> t1, t2, t3 hidden on left; t4, t5 visible
+    expect(
+      computeHiddenTabs(tabs, container, makeRects(300)).map((e) => `${e.side}:${e.tab.id}`)
+    ).toEqual(['left:t1', 'left:t2', 'left:t3']);
+
+    // When all tabs fit inside viewport -> no hidden tabs
+    expect(
+      computeHiddenTabs(tabs.slice(0, 2), container, makeRects(0).slice(0, 2))
+    ).toEqual([]);
+  });
+
+  it('updates Quick Look variable values immutably and skips no-op saves', () => {
+    const original = [
+      { param_id: 'p1', key: 'token', value: 'old', is_checked: 1 },
+      { param_id: 'p2', key: 'host', value: 'localhost', is_checked: 1 },
+    ];
+
+    expect(updateVariableValue(original, 0, 'old')).toBeNull();
+    expect(updateVariableValue(original, 5, 'x')).toBeNull();
+
+    const updated = updateVariableValue(original, 0, 'new-secret');
+    expect(updated).not.toBeNull();
+    expect(updated![0].value).toBe('new-secret');
+    expect(updated![1]).toBe(original[1]);
+    expect(original[0].value).toBe('old');
   });
 
   it('renders KeyValueTable with reference common parameters UI and badges', () => {
